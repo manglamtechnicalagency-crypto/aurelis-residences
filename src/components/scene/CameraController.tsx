@@ -1,0 +1,341 @@
+import { useLayoutEffect, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { MathUtils, PerspectiveCamera, Vector3 } from "three";
+import gsap from "gsap";
+import { useTour } from "@/stores/experience";
+import { layout } from "@/data/property";
+import { height } from "./Building";
+import { motionState as m } from "./motionState";
+
+const clamp = MathUtils.clamp;
+// target xyz, orbit radius, azimuth, elevation and vertical field of view
+function pose(
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  a: number,
+  e: number,
+  f = 39,
+  slide = 0,
+  studio = 0,
+) {
+  return { x, y, z, r, a, e, f, slide, studio };
+}
+const amenities = [
+  pose(0, 3, 9, 14, 0, 0.015, 61),
+  pose(0, 1.8, 1, 5.9, 0, 0, 70),
+  pose(0, 2.2, 11, 11, -0.49, 0.04, 59),
+  pose(-21, 1.4, 1, 13, -0.65, 0.23, 60),
+  pose(21, 1, 0, 16, 0.15, 0.18, 56),
+  pose(0, 1.25, -16, 3.6, 0.34, 0.15, 82),
+  pose(0, 75, 4, 11, 0.58, 0.36, 58),
+];
+const shortest = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
+export function CameraController() {
+  const { gl, size, invalidate } = useThree();
+  const { mode, floor, room, amenity, top, facade, revision, visit, zoom } =
+    useTour();
+
+  const current = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
+  const goal = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
+  const destination = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
+  const moving = useRef(false);
+  const prior = useRef({ mode, room, amenity });
+  const lastHeading = useRef(NaN);
+  const reduced = useRef(false);
+  const firstFrame = useRef(true);
+  const tween = useRef<gsap.core.Timeline | null>(null);
+  const aspect = size.width / size.height;
+  useLayoutEffect(() => {
+    document.documentElement.classList.remove("navigating");
+    const c = current.current,
+      y = height(floor) + 0.26,
+      plan = layout(floor);
+    const mobile = aspect < 0.85;
+    const target =
+      mode === "amenity"
+        ? { ...amenities[amenity] }
+        : mode === "room"
+          ? pose(
+              plan.rooms[room].x + [1.26, -1.48, 0.12, 0, 0, 0, 0, 0][room],
+              y + (room === 7 ? 1.66 : 1.48),
+              36 +
+                plan.rooms[room].z +
+                [2.51, 2.66, 3.19, 2.38, 2.35, 2.47, 2.38, 0][room],
+              0.01,
+              [0.719, -0.63, -0.12, 0, 0.31, 0, 0, Math.PI][room],
+              room === 7 ? 0.081 : 0.16,
+              76,
+              36,
+            )
+          : mode === "plan"
+            ? pose(
+                0,
+                y + 0.7,
+                36,
+                Math.max(
+                  top ? 32 : 37,
+                  (plan.w * 2 + (mobile ? 10 : 7)) / aspect / 0.69,
+                ),
+                top ? 0 : 0.42,
+                top ? 1.569 : 0.88,
+                39,
+                36,
+                1,
+              )
+            : facade
+              ? pose(0, 41, 0, 58, 0.27, 0.035)
+              : pose(
+                  0,
+                  mobile ? 35 : 46,
+                  0,
+                  Math.max(mobile ? 164 : 132, 64 / aspect),
+                  0.59,
+                  0.028,
+                );
+    if (mode === "amenity" && mobile) target.f += 16;
+    destination.current = target;
+    const { mode: was, room: prevRoom, amenity: prevAmenity } = prior.current;
+    prior.current = { mode, room, amenity };
+    // Keep large changes of scene clear of ceilings, walls and the tower core.
+    // The outgoing view is briefly retained by SceneBlend during these moves.
+    const fromApartment = was === "plan" || was === "room";
+    if (
+      (mode === "room" && (was !== "room" || room !== prevRoom)) ||
+      (mode === "amenity" &&
+        was !== "building" &&
+        (was !== "amenity" || prevAmenity !== amenity)) ||
+      (fromApartment && mode === "building")
+    ) {
+      Object.assign(c, target, {
+        a: target.a + 0.075,
+        e: target.e + 0.017,
+        f: target.f + 5.5,
+      });
+    }
+    if (mode === "plan" && was === "room")
+      Object.assign(c, target, { r: target.r * 0.77, e: target.e - 0.19 });
+    if (mode === "extract" && fromApartment)
+      Object.assign(c, pose(0, y, 0, mobile ? 116 : 92, 0.79, 0.24));
+    if (mode === "building" && was === "extract") c.slide = 0;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    reduced.current = reduce;
+    firstFrame.current = true;
+    const t = gsap.timeline({
+      paused: true,
+      onComplete: () => {
+        moving.current = false;
+        if (mode === "extract") {
+          visit("plan");
+          return;
+        }
+        Object.assign(goal.current, c);
+        invalidate();
+      },
+    });
+    tween.current = t;
+    moving.current = true;
+    if (mode === "extract") {
+      const a = c.a + shortest(0.53 - c.a);
+      const d = mobile ? 86 : 66;
+      t.to(c, {
+        ...pose(0, y, 0, d, a, 0.125, 40),
+        duration: floor === 20 ? 1.23 : 0.78,
+        ease: "sine.inOut",
+      }).to(c, {
+        ...pose(0, y + 1, 36, d * 0.74, a - 0.11, 0.585, 39, 36),
+        duration: 1.12,
+        ease: "sine.inOut",
+      });
+    } else {
+      target.a = c.a + shortest(target.a - c.a);
+      t.to(c, {
+        ...target,
+        duration:
+          mode === "building" && !revision
+            ? 1.85
+            : mode === "plan"
+              ? 0.93
+              : 1.17,
+        ease: mode === "room" || was === "room" ? "power2.out" : "sine.inOut",
+      });
+    }
+    if (reduce) t.progress(1);
+    invalidate();
+    return () => {
+      t.kill();
+    };
+  }, [
+    mode,
+    floor,
+    room,
+    amenity,
+    top,
+    facade,
+    revision,
+    aspect,
+    visit,
+    invalidate,
+  ]);
+  useLayoutEffect(() => {
+    const el = gl.domElement,
+      points = new Map<number, Vector3>();
+    function halt() {
+      if (mode === "extract") return false;
+      if (useTour.getState().hover) useTour.getState().set({ hover: 0 });
+      document.documentElement.classList.add("navigating");
+      if (moving.current) {
+        tween.current?.kill();
+        moving.current = false;
+        // Dampen remaining travel while taking rotational input immediately.
+        Object.assign(goal.current, current.current);
+        if (mode !== "building" || current.current.slide) {
+          const { x, y, z, slide, studio, r, f } = destination.current;
+          Object.assign(goal.current, { x, y, z, slide, studio, r, f });
+        }
+      }
+      invalidate();
+      return true;
+    }
+    function magnify(s: number) {
+      if (!halt()) return;
+      const g = goal.current;
+      if (mode === "room") g.f = clamp(g.f * s, 34, 102);
+      else
+        g.r = clamp(
+          g.r * s,
+          mode === "building" ? 26 : mode === "plan" ? 11 : 2,
+          mode === "plan" ? 135 : 215,
+        );
+    }
+    function wheel(ev: WheelEvent) {
+      ev.preventDefault();
+      magnify(
+        Math.exp(
+          clamp(ev.deltaY * (ev.deltaMode === 1 ? 16 : 1), -220, 220) * 0.001,
+        ),
+      );
+    }
+    function down(ev: PointerEvent) {
+      el.setPointerCapture(ev.pointerId);
+      points.set(ev.pointerId, new Vector3(ev.clientX, ev.clientY, 0));
+    }
+    const next = new Vector3();
+    function move(ev: PointerEvent) {
+      const p = points.get(ev.pointerId);
+      if (!p || !halt()) return;
+      next.set(ev.clientX, ev.clientY, 0);
+      let other: Vector3 | undefined;
+      for (const v of points.values())
+        if (v !== p) {
+          other = v;
+          break;
+        }
+      if (other)
+        magnify(p.distanceTo(other) / Math.max(1, next.distanceTo(other)));
+      else {
+        const g = goal.current;
+        g.a += (p.x - next.x) * 0.006;
+        g.e = clamp(
+          g.e + (next.y - p.y) * 0.005,
+          mode === "room"
+            ? -1.35
+            : mode === "building"
+              ? -Math.min(0.25, (g.y - 2) / g.r)
+              : mode === "plan"
+                ? 0.18
+                : -0.06,
+          mode === "room" ? 1.36 : mode === "plan" ? 1.569 : 1.1,
+        );
+      }
+      p.copy(next);
+    }
+    const up = (ev: PointerEvent) => {
+      points.delete(ev.pointerId);
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("lostpointercapture", up);
+    el.addEventListener("pointerup", up);
+    function buttons(e: Event) {
+      magnify((e as CustomEvent<number>).detail);
+    }
+    window.addEventListener("tourzoom", buttons);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("lostpointercapture", up);
+      window.removeEventListener("tourzoom", buttons);
+    };
+  }, [gl, invalidate, mode, zoom]);
+  useFrame(({ camera }, dt) => {
+    const cam = camera as PerspectiveCamera;
+    const c = current.current;
+    // Advance the paused GSAP timeline on the WebGL clock. A delayed idle
+    // frame or a tab becoming visible again cannot skip the whole move.
+    if (moving.current && tween.current) {
+      const t = tween.current;
+      t.time(t.time() + (firstFrame.current ? 1 / 60 : Math.min(0.05, dt)));
+      firstFrame.current = false;
+      if (moving.current) invalidate();
+    } else {
+      for (const key of [
+        "x",
+        "y",
+        "z",
+        "a",
+        "r",
+        "e",
+        "f",
+        "studio",
+        "slide",
+      ] as const) {
+        const goalValue = goal.current[key];
+        if (c[key] === goalValue) continue;
+        c[key] = reduced.current
+          ? goalValue
+          : MathUtils.damp(
+              c[key],
+              goalValue,
+              key === "a" || key === "e" ? 16 : 12,
+              Math.min(0.045, dt),
+            );
+        if (Math.abs(c[key] - goalValue) > 0.00005) invalidate();
+        else c[key] = goalValue;
+      }
+    }
+    m.slide = c.slide;
+    m.studio = c.studio;
+    m.heading = c.a;
+    m.pitch = c.e;
+    cam.position.set(
+      c.x + c.r * Math.sin(c.a) * Math.cos(c.e),
+      c.y + c.r * Math.sin(c.e),
+      c.z + c.r * Math.cos(c.a) * Math.cos(c.e),
+    );
+    cam.lookAt(c.x, c.y, c.z);
+    cam.fov = c.f;
+    if (aspect < 0.85 && mode === "plan")
+      cam.setViewOffset(
+        size.width,
+        size.height,
+        size.width * 0.065,
+        size.height * 0.085,
+        size.width,
+        size.height,
+      );
+    else if (cam.view?.enabled) cam.clearViewOffset();
+    cam.updateProjectionMatrix();
+    if (lastHeading.current === c.a) return;
+    lastHeading.current = c.a;
+    document.documentElement.style.setProperty(
+      "--heading",
+      -c.a * 57.2958 + "deg",
+    );
+  }, -2);
+  return null;
+}
