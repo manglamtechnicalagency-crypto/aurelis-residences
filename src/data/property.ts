@@ -4,7 +4,8 @@ export const property = {
   location: "Dubai Harbour, UAE",
   agency: "Manglam Technical Agency",
   url: "https://manglamtechnicalagency.com",
-  site: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+  site:
+    process.env.NEXT_PUBLIC_SITE_URL || "https://aurelis-residences.pages.dev",
   brand: "Aurelis Residences",
 };
 export const times = [
