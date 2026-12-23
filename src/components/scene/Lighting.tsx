@@ -2,6 +2,7 @@ import * as T from "three";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useTour } from "@/stores/experience";
+import { layout } from "@/data/property";
 import { motionState as m } from "./motionState";
 import { height } from "./Building";
 import { reflectionProbe } from "./environment";
@@ -91,8 +92,9 @@ export function Lighting({ map }: { map: T.Texture }) {
     const u = skyRef.current!.uniforms;
     u.aspect.value = size.width / size.height;
     u.tint.value.copy(sky[i]).lerp(sky[j], f);
-    u.shift.value = (m.heading - 0.59) / Math.PI;
-    u.pitch.value = (m.pitch - 0.028) * 0.3;
+    u.shift.value = (m.heading - 0.59) / Math.PI - (mode === "room" ? 0.1 : 0);
+    u.pitch.value =
+      (m.pitch - 0.028) * 0.3 + (mode === "room" ? 0.066 + floor * 0.004 : 0);
     u.blend.value = m.studio;
     u.night.value = Math.max(0, v - 4) / 2;
     if (!change) return;
@@ -135,12 +137,8 @@ export function Lighting({ map }: { map: T.Texture }) {
       interior ? 37 : 5,
     );
     if (practical.current) {
-      const x = [-5.65, 2, 6, -6, -1.5, 1.4, 6, 0][room];
-      practical.current.position.set(
-        x,
-        height(floor) + 2.79,
-        36 + (room < 3 ? 1.22 : room === 7 ? 5 : -4.69),
-      );
+      const { x, z } = layout(floor).rooms[room];
+      practical.current.position.set(x, height(floor) + 2.79, 36 + z);
       practical.current.intensity =
         mode === "room" ? (room === 7 ? 2 : 8) + night * 13 : 0;
     }

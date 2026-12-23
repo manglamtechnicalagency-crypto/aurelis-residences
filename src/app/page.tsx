@@ -23,6 +23,8 @@ import {
   Grid2X2,
   ArrowLeft,
   Hand,
+  Play,
+  Pause,
 } from "lucide-react";
 import { useTour } from "@/stores/experience";
 import {
@@ -116,14 +118,21 @@ function Controls() {
         {mode === "building" && (
           <Action
             name={facade ? "Overview" : "Facade view"}
-            run={() => set({ facade: !facade })}
+            run={() => set({ facade: !facade, playing: false })}
           >
             <Box />
           </Action>
         )}
         <Action
           name="Reset camera"
-          run={() => set({ revision: revision + 1, top: false, facade: false })}
+          run={() =>
+            set({
+              revision: revision + 1,
+              top: false,
+              facade: false,
+              playing: false,
+            })
+          }
         >
           <RotateCcw />
         </Action>
@@ -147,8 +156,19 @@ function Controls() {
   );
 }
 function Details() {
-  const { set, mode, floor, room, amenity, visit, hover, facade, failed } =
-    useTour();
+  const {
+    set,
+    mode,
+    floor,
+    room,
+    amenity,
+    visit,
+    hover,
+    facade,
+    failed,
+    ready,
+    playing,
+  } = useTour();
   const plan = layout(floor),
     r = plan.rooms[room];
   const building = mode === "building",
@@ -160,7 +180,9 @@ function Details() {
       ? amenity === 6
         ? "Rooftop"
         : "Ground level"
-      : plan.type;
+      : inside
+        ? "Floor " + floor + " · " + plan.name
+        : plan.name + " · " + plan.type;
   const title = building
     ? facade
       ? "The Facade"
@@ -182,10 +204,10 @@ function Details() {
         <div className={hover >= 18 ? "hover glass upper" : "hover glass"}>
           {hover === rooftopLevel
             ? "Rooftop lounge"
-            : `Floor ${hover} · ${layout(hover).type} · ${layout(hover).area} m²`}
+            : `Floor ${hover} · ${layout(hover).name} · ${layout(hover).area} m²`}
         </div>
       )}
-      {building && !hover && !facade && !failed && <Markers />}
+      {building && !hover && !facade && !failed && !playing && <Markers />}
       <motion.section
         key={title}
         initial={{ opacity: 0 }}
@@ -206,9 +228,16 @@ function Details() {
                 ? r.area + " m² · " + r.info
                 : plan.area +
                   " m²   ·   " +
-                  (floor === 20 ? "Private spa" : "2 bedrooms") +
+                  (plan.bedrooms === 2
+                    ? "2 bedrooms"
+                    : "1 bedroom + " +
+                      (plan.guest === "study"
+                        ? "studio"
+                        : plan.guest === "library"
+                          ? "library"
+                          : "salon")) +
                   "   ·   " +
-                  (floor === 20 ? "Terrace" : "Balcony")}
+                  (plan.garden === "pool" ? "Plunge pool" : "Balcony")}
           </p>
         )}
         <div className="actions">
@@ -236,6 +265,28 @@ function Details() {
               <ChevronDown size={15} />
             </button>
           )}
+          {ready && !facility && mode !== "extract" && (
+            <button
+              className="playback"
+              aria-label={
+                building
+                  ? playing
+                    ? "Stop orbit"
+                    : "Auto orbit"
+                  : playing
+                    ? "Stop tour"
+                    : "Play tour"
+              }
+              onClick={() =>
+                building || playing
+                  ? set({ playing: !playing })
+                  : visit("room", inside ? room : 0, true)
+              }
+            >
+              {playing ? <Pause /> : <Play />}
+              <span>{playing ? "Stop" : building ? "Orbit" : "Play tour"}</span>
+            </button>
+          )}
         </div>
       </motion.section>
       {!building && (
@@ -254,6 +305,24 @@ function Details() {
               Floor {floor}
               <ChevronDown size={15} />
             </button>
+          )}
+          {mode === "plan" && (
+            <>
+              <button
+                aria-label="Floor down"
+                disabled={floor === 1}
+                onClick={() => visit("plan", floor - 1)}
+              >
+                <ChevronDown size={16} />
+              </button>
+              <button
+                aria-label="Floor up"
+                disabled={floor === 20}
+                onClick={() => visit("plan", floor + 1)}
+              >
+                <ChevronUp size={16} />
+              </button>
+            </>
           )}
           {mode === "plan" && floor === 20 && (
             <button onClick={() => visit("amenity", 6)}>
@@ -310,10 +379,40 @@ export default function Home() {
   useEffect(() => {
     if (opened.current || (!ready && !failed)) return;
     opened.current = true;
-    const start = new URLSearchParams(window.location.search).get("start");
+    const params = new URLSearchParams(window.location.search);
+    const start = params.get("start"),
+      level = Number(params.get("floor"));
     if (start === "penthouse") visit("extract", 20);
-    if (start === "rooftop") visit("amenity", 6);
+    else if (start === "rooftop") visit("amenity", 6);
+    else if (Number.isInteger(level) && level >= 1 && level <= 20)
+      visit("plan", level);
   }, [ready, failed, visit]);
+  useEffect(() => {
+    function navigate(e: KeyboardEvent) {
+      if (
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.defaultPrevented ||
+        useTour.getState().panel ||
+        e.target instanceof HTMLInputElement
+      )
+        return;
+      if (e.key === "Escape") {
+        if (useTour.getState().playing) set({ playing: false });
+        else if (mode === "room") visit("plan");
+        else if (mode !== "building") visit("building");
+      }
+      if (mode === "plan" && e.key === "ArrowUp" && floor < 20)
+        visit("plan", floor + 1);
+      if (mode === "plan" && e.key === "ArrowDown" && floor > 1)
+        visit("plan", floor - 1);
+      if (mode === "room" && (e.key === "ArrowRight" || e.key === "ArrowLeft"))
+        visit("room", (room + (e.key === "ArrowRight" ? 1 : 7)) % 8);
+    }
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [mode, floor, room, visit, set]);
   const [gallery, slide] = useState(0);
   const active =
     mode === "building" ? 0 : mode === "amenity" ? 3 : floor === 20 ? 2 : 1;
@@ -322,12 +421,10 @@ export default function Home() {
     mode === "building"
       ? ["building", "plan", "room0"][gallery]
       : mode === "room"
-        ? (floor === 20 ? "suite" : "room") + room
+        ? "floors/" + floor + "-" + room
         : mode === "amenity"
           ? "amenity" + amenity
-          : floor === 20
-            ? "penthouse"
-            : "plan";
+          : "floors/" + floor;
   useEffect(() => {
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl2");
@@ -337,11 +434,13 @@ export default function Home() {
   return (
     <main
       data-mode={mode}
+      data-floor={floor}
       data-ready={ready}
       className={hover ? "hovering" : ""}
     >
       <div
         className="scene"
+        data-gallery={failed}
         style={
           !ready
             ? {

@@ -10,21 +10,23 @@ import { useTour } from "@/stores/experience";
 import { OptionalModel, PanoramaViewer } from "./Optional";
 import { height } from "./Building";
 import { motionState } from "./motionState";
-const ivory = "#ede4d5",
-  wood = "#855235",
-  brass = "#c08c53",
-  black = "#252120",
-  linen = "#e6d7bf",
-  sage = "#596458";
-function apartment(n: number, inside: boolean, surfaces: Surfaces) {
-  const { add, plant, finish, contact } = model(surfaces);
-  const { w, pent, rooms } = layout(n),
-    h = inside ? 3.26 : 1.58;
-  const wall = (x: number, z: number, width: number, d: number) => {
-    add(ivory, x, h / 2, z, width, h, d, "plaster");
-    add("#897869", x, 0.092, z, width + 0.045, 0.14, d + 0.045, "walnut");
-    if (inside) add(wood, x, 3.16, z, width + 0.12, 0.18, d + 0.12, "walnut");
-  };
+import { architecture } from "./Architecture";
+import { palettes } from "@/data/residences";
+import type { Collection } from "./model";
+const brass = "#c08c53",
+  black = "#252120";
+function apartment(
+  n: number,
+  inside: boolean,
+  surfaces: Surfaces,
+  forms: Collection,
+) {
+  const builder = model(surfaces, forms);
+  const { add, plant, finish, contact, place } = builder;
+  const home = layout(n);
+  const { rooms, feature, roundTable, guest, pent } = home;
+  const [wood, sage, linen, rug, ivory] = palettes[home.palette];
+  architecture(home, inside, builder);
   const cushion = (
     x: number,
     y: number,
@@ -47,7 +49,9 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
       "cylinder",
     );
     add("#ffedb8", x, dy - 0.043, z, 0.295, 0.31, 0.295, "light", "sphere");
-    add(brass, x, dy + 0.117, z, 0.51, 0.335, 0.51, "brass", "shade");
+    if (feature === "screens" || feature === "arcade")
+      add(linen, x, dy + 0.12, z, 0.46, 0.56, 0.46, "light", "lantern");
+    else add(brass, x, dy + 0.117, z, 0.51, 0.335, 0.51, "brass", "shade");
     add(black, x, dy + 0.3, z, 0.085, 0.2, 0.085, "brass", "cylinder");
   }
   function art(x: number, y: number, z: number, w: number) {
@@ -86,126 +90,156 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
     }
   }
   function lounge(x: number, z: number) {
-    const rear = z > 0 ? -0.83 : -6.81;
-    art(x - (z > 0 ? 2.5 : 0), 1.91, rear, 2.7);
-    if (inside && z > 0) {
-      for (let i = 0; i < 15; i++)
-        add(
-          wood,
-          x - 1.9 + i * 0.071,
-          1.61,
-          rear,
-          0.044,
-          3.17,
-          0.084,
-          "walnut",
-        );
-      add("#fff4ce", x - 1.97, 1.61, rear, 0.021, 3.14, 0.08, "light");
+    const rear = z - 2.785;
+    const featureWall = guest === "salon" && z < 0;
+    if (featureWall) art(x, 1.92, rear, 2.7);
+    if (z > 0) {
+      // The freestanding screen stays inside the seating area, leaving
+      // a circulation strip along the perimeter of the open-plan rooms.
+      if (feature === "screens") {
+        for (let i = 0; i < 17; i++)
+          add(
+            wood,
+            x - 2.31 + i * 0.202,
+            1.47,
+            rear,
+            0.082,
+            2.9,
+            0.156,
+            "walnut",
+            "box",
+            0.41,
+          );
+        add(brass, x - 0.7, 2.93, rear, 3.4, 0.075, 0.18, "brass");
+      } else if (feature === "gallery") {
+        add(wood, x - 0.15, 1.55, rear, 3.71, 3.07, 0.14, "walnut");
+        art(x - 0.15, 1.82, rear + 0.08, 3.19);
+        add(ivory, x - 0.15, 0.5, rear + 0.25, 3.6, 0.16, 0.51, "marble");
+        books(x + 0.83, 0.59, rear + 0.23);
+      } else if (feature === "arcade") {
+        for (const a of [-1, 1]) {
+          add(
+            ivory,
+            x + a * 1.69,
+            1,
+            rear,
+            0.197,
+            1.99,
+            0.28,
+            "stone",
+            "cylinder",
+          );
+          add(
+            brass,
+            x + a * 1.69,
+            1.91,
+            rear,
+            0.223,
+            0.08,
+            0.3,
+            "brass",
+            "cylinder",
+          );
+        }
+        add(ivory, x, 2.49, rear, 3.58, 1.075, 0.28, "stone", "arch");
+        add(brass, x, 2.44, rear + 0.06, 3.43, 1.035, 0.195, "brass", "arch");
+      }
     }
     contact(x, 0.073, z, 2.63, 2.63);
     contact(x - 1.8, 0.074, z, 2.46, 5.29);
-    add("#baaa93", x, 0.048, z, 5.64, 0.044, 4.4, "cloth");
+    add(rug, x, 0.048, z, 5.64, 0.044, 4.4, "cloth");
     for (const i of [-1, 1]) {
       add("#675549", x, 0.072, z + 2.06 * i, 5.42, 0.006, 0.026, "cloth");
       add("#675549", x + i * 2.7, 0.072, z, 0.027, 0.006, 4.12, "cloth");
     }
-    add(wood, x - 1.8, 0.153, z, 1.05, 0.16, 3.46, "walnut", "soft");
-    cushion(x - 1.8, 0.314, z, 1.29, 0.25, 3.74);
-    cushion(x - 2.288, 0.602, z, 0.335, 0.91, 3.7);
-    for (const s of [-1, 1]) {
-      cushion(x - 1.74, 0.52, z + s * 1.78, 1.21, 0.59, 0.246);
-      add(
-        wood,
-        x - 1.75,
-        0.378,
-        z + s * 2.29,
-        0.69,
-        0.62,
-        0.69,
-        "walnut",
-        "cylinder",
-      );
-      add(
-        "#d9d1c6",
-        x - 1.75,
-        0.7,
-        z + s * 2.29,
-        0.72,
-        0.066,
-        0.72,
-        "marble",
-        "cylinder",
-      );
-      add(
-        "#42342c",
-        x - 1.75,
-        0.937,
-        z + s * 2.29,
-        0.26,
-        0.44,
-        0.26,
-        "brass",
-        "vase",
-      );
-      add(
-        linen,
-        x - 1.75,
-        1.26,
-        z + s * 2.29,
-        0.56,
-        0.32,
-        0.56,
-        "light",
-        "shade",
-      );
-    }
-    for (let i = -1; i <= 1; i++) {
-      cushion(x - 1.69, 0.483, z + i * 1.103, 1.04, 0.245, 1.086);
-      add(
-        linen,
-        x - 2.04,
-        0.849,
-        z + i * 1.103,
-        1.14,
-        0.77,
-        0.38,
-        "cloth",
-        "pillow",
-        1.57,
-        0,
-        -0.16,
-      );
-      if (i !== 0) {
+    if (feature === "screens" || feature === "gallery") {
+      add(wood, x - 1.8, 0.175, z, 1.11, 0.2, 3.91, "walnut", "soft");
+      cushion(x - 2.27, 0.72, z, 0.35, 0.98, 3.89);
+      for (let i = -1; i <= 1; i++) {
+        cushion(x - 1.75, 0.41, z + i * 1.25, 1.12, 0.35, 1.24);
         add(
-          i === 1 ? sage : "#a9683a",
-          x - 1.72,
-          0.886,
-          z + i * 1.235,
-          0.63,
-          0.65,
-          0.321,
+          linen,
+          x - 2,
+          0.86,
+          z + i * 1.25,
+          1.18,
+          0.8,
+          0.34,
           "cloth",
           "pillow",
-          1.38 + i * 0.28,
-          i * 0.17,
-          -0.35,
-        );
-        add(
-          "#c4a57f",
-          x - 1.6,
-          0.778,
-          z + i * 0.753,
-          0.57,
-          0.45,
-          0.26,
-          "cloth",
-          "pillow",
-          1.57 + i * 0.23,
-          -i * 0.14,
-          -0.26,
+          1.57,
+          0,
+          -0.2,
         );
       }
+      for (const s of [-1, 1])
+        cushion(x - 1.78, 0.57, z + s * 1.91, 1.24, 0.66, 0.21);
+    } else
+      add(linen, x - 1.65, 0.603, z, 1.82, 1.14, 4.36, "cloth", "crescent");
+    for (const s of [-1, 1]) {
+      add(
+        sage,
+        x - 1.71,
+        0.852,
+        z + 1.15 * s,
+        0.7,
+        0.68,
+        0.32,
+        "cloth",
+        "pillow",
+        1.57 + s * 0.48,
+        s * 0.1,
+        -0.48,
+      );
+      add(
+        "#bd8c52",
+        x - 1.54,
+        0.752,
+        z + 0.75 * s,
+        0.54,
+        0.52,
+        0.34,
+        "cloth",
+        "pillow",
+        1.57 + s * 0.35,
+        s * 0.08,
+        -0.52,
+      );
     }
+    plant(x + 2.61, 0.032, z - 1.98, 1.24);
+    add(
+      brass,
+      x - 2.42,
+      0.111,
+      z + 2.12,
+      0.51,
+      0.063,
+      0.51,
+      "brass",
+      "cylinder",
+    );
+    add(
+      brass,
+      x - 2.42,
+      0.996,
+      z + 2.12,
+      0.033,
+      1.76,
+      0.033,
+      "brass",
+      "cylinder",
+    );
+    add(
+      "#ffe2be",
+      x - 2.42,
+      1.84,
+      z + 2.12,
+      0.63,
+      0.89,
+      0.63,
+      "light",
+      "lantern",
+    );
     add(brass, x, 0.105, z, 1.23, 0.064, 1.23, "brass", "cylinder");
     add(wood, x, 0.282, z, 1.1, 0.35, 1.1, "walnut", "cylinder");
     for (let k = 0; k < 48; k++)
@@ -221,7 +255,17 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
         "box",
         (k * Math.PI) / 24,
       );
-    add(ivory, x, 0.473, z, 1.66, 0.107, 1.66, "marble", "cylinder");
+    add(
+      ivory,
+      x,
+      0.473,
+      z,
+      1.68,
+      0.112,
+      1.79,
+      "marble",
+      feature === "gallery" ? "cylinder" : "pebble",
+    );
     books(x + 0.26, 0.53, z + 0.31);
     add(brass, x + 0.25, 0.754, z + 0.31, 0.125, 0.14, 0.125, "brass", "vase");
     add(
@@ -262,38 +306,59 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
       const cx = x + 1.78,
         cz = z + 0.98 * a;
       contact(cx, 0.074, cz, 1.86, 1.94);
-      add(brass, cx, 0.16, cz, 0.7, 0.176, 0.7, "brass", "cylinder");
-      add(sage, cx, 0.396, cz, 1.02, 0.39, 1.12, "cloth", "soft");
-      add(sage, cx + 0.412, 0.722, cz, 0.283, 0.82, 1.079, "cloth", "soft");
-      for (const s of [-1, 1])
-        cushion(cx + 0.075, 0.638, cz + s * 0.467, 0.877, 0.39, 0.191, sage);
+      add(brass, cx, 0.164, cz, 0.81, 0.166, 0.81, "brass", "cylinder");
       add(
-        "#a48868",
-        cx + 0.175,
+        sage,
+        cx,
+        0.654,
+        cz,
+        1.23,
+        1.04,
+        1.33,
+        "cloth",
+        "club",
+        Math.PI + a * 0.32,
+      );
+      add(
+        rug,
+        cx + 0.17,
         0.79,
         cz,
-        0.67,
-        0.535,
-        0.31,
+        0.65,
+        0.53,
+        0.29,
         "cloth",
         "pillow",
-        -1.57,
+        -1.57 + a * 0.32,
         0,
-        -0.34,
+        -0.35,
       );
     }
   }
-  function bed(x: number) {
+  function bed(x: number, master: boolean) {
     contact(x, 0.097, -4, 4.38, 4.15);
-    const cover = x < 0 ? "#5b675f" : "#8f6749";
+    const cover = master ? sage : rug;
     add(wood, x, 0.82, -5.64, 5.36, 1.6, 0.28, "walnut");
     for (let k = -4; k <= 4; k++)
       cushion(x + k * 0.36, 0.862, -5.47, 0.354, 1.32, 0.122, "#ad927b");
 
-    add(wood, x, 1.5, -6.83, 5.5, 3, 0.18, "walnut");
-    for (let j = -16; j <= 16; j++)
+    add(
+      feature === "gallery" ? ivory : wood,
+      x,
+      1.5,
+      -6.83,
+      5.5,
+      3,
+      0.18,
+      feature === "gallery" ? "marble" : "walnut",
+    );
+    for (let j = -16; j <= 16; j += feature === "gallery" ? 8 : 1)
       add(brass, x + j * 0.16, 1.5, -6.7, 0.045, 3, 0.08, "brass");
-    if (x < 0) art(x, 2.25, -6.57, 2.15);
+    if (master && feature === "arcade") {
+      add(ivory, x, 1.91, -6.55, 3.39, 2.04, 0.12, "marble", "sphere");
+      add(brass, x, 1.91, -6.45, 3.08, 1.88, 0.12, "brass", "sphere");
+      add(sage, x, 1.91, -6.38, 2.98, 1.81, 0.07, "cloth", "sphere");
+    } else if (master) art(x, 2.25, -6.57, 2.15);
     else if (inside) {
       add(brass, x, 2.27, -6.59, 1.35, 1.35, 0.072, "brass", "sphere");
       add("#3c5149", x, 2.27, -6.54, 1.24, 1.24, 0.062, "marble", "sphere");
@@ -314,7 +379,7 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
     add(wood, x, 0.205, -4, 2.44, 0.28, 2.63, "walnut", "soft");
     cushion(x, 0.447, -4, 2.79, 0.43, 2.83, "#a38874");
     cushion(x, 0.72, -4, 2.752, 0.285, 2.799, "#fffcf4");
-    add(cover, x, 0.911, -3.29, 3.47, 0.91, 1.23, "cloth", "throw");
+    add(cover, x, 0.926, -3.32, 3.47, 0.91, 1.12, "cloth", "throw");
     cushion(x, 0.866, -3.902, 2.79, 0.108, 0.291, ivory);
     for (const s of [-1, 1]) {
       for (let k = 0; k < 3; k++)
@@ -350,91 +415,81 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
     books(x + 0.54, 0.527, -2.15);
     plant(x + 2.32, 0.025, -2, 1.18);
   }
-  add(
-    ivory,
-    0,
-    -0.24,
-    pent ? 0.5 : 0,
-    w * 2 + 0.4,
-    0.46,
-    pent ? 15.4 : 14.4,
-    "marble",
-  );
-  for (let j = 0; j < 2 * w * 3; j++)
-    add(
-      j % 3 ? "#c8bbab" : "#e6dbc7",
-      -w + (j + 0.5) / 3,
-      0,
-      -1,
-      0.331,
-      0.05,
-      12,
-      "oak",
-    );
-  if (inside) {
-    add(ivory, 0, 3.34, -1, 2 * w, 0.18, 12, "plaster");
-    for (let i = -3; i <= 3; i++)
-      for (const z of [-3, 1, 4])
-        add(ivory, i * 2.5, 3.22, z, 0.15, 0.06, 0.15, "light", "cylinder");
-    add(wood, 0, 3.15, 4.8, 2 * w, 0.2, 0.38, "walnut");
-    add("#ffdb99", 0, 3.071, 4.59, 2 * w, 0.031, 0.042, "light");
-    for (let j = -2; j <= 2; j++)
-      add(ivory, j * 3.96, 1.575, 4.8, 0.88, 3.06, 0.26, "cloth", "curtain");
-    for (const side of [-1, 1]) {
-      add(wood, side * (w - 0.2), 3.15, 0.5, 0.38, 0.2, 9, "walnut");
-      for (const z of [-3.46, -0.39, 4.35])
+  place(rooms[3], 6, 6, 0, -4);
+  bed(0, true);
+  place(rooms[6], 6, 6, 0, -4);
+  if (guest === "bed") bed(0, false);
+  else if (guest === "salon") lounge(0, -4);
+  else {
+    add(wood, 0, 1.48, -6.71, 5.54, 2.89, 0.4, "walnut");
+    for (let row = 0; row < 5; row++) {
+      const y = 0.2 + row * 0.54;
+      add(wood, 0, y, -6.51, 5.54, 0.08, 0.48, "walnut");
+      add("#ffdc9b", 0, y - 0.05, -6.27, 5.44, 0.022, 0.02, "light");
+      for (let j = 0; j < 28; j++) {
+        const size = 0.16 + builder.rand() * 0.27;
+        if (j % 7 === 6) continue;
         add(
-          "#e7dccb",
-          side * (w - 0.2),
-          1.575,
-          z,
-          0.91,
-          3.06,
-          0.28,
+          [ivory, sage, rug, black, linen][(row + j) % 5],
+          -2.55 + 0.19 * j,
+          y + 0.04 + size / 2,
+          -6.36,
+          0.165,
+          size,
+          0.24,
           "cloth",
-          "curtain",
-          Math.PI / 2,
         );
+      }
     }
-  }
-  wall(0, -7, w * 2 + 0.2, 0.19);
-  for (const side of [-1, 1]) {
-    wall(side * 3, -4, 0.17, 6);
-    wall((side * (w + 4.6)) / 2, -1, w - 4.6, 0.17);
-    wall(side * 2.6, -1, 0.8, 0.17);
-    wall(side * 0.4, -1, 0.8, 0.17);
-    wall(side * w, -5.5, 0.17, 3);
-    add("#667d87", side * w, h / 2, 0.5, 0.05, h, 9, "rail");
-    for (let i = -4; i <= 5; i++)
-      add(black, side * w, h / 2, i, 0.075, h, 0.08, "brass");
-    for (const x of [1.5, 3.8]) {
-      add(wood, side * (x + 0.65), h / 2, -1, 0.09, h, 0.24, "walnut");
-      add(wood, side * (x - 0.65), h / 2, -1, 0.09, h, 0.24, "walnut");
-      if (inside) add(ivory, side * x, 2.88, -1, 1.4, 0.8, 0.17, "plaster");
+    add(rug, 0, 0.049, -4, 4.98, 0.038, 3.93, "cloth");
+    add(
+      sage,
+      -0.38,
+      0.65,
+      -4.63,
+      1.64,
+      1.16,
+      1.76,
+      "cloth",
+      "club",
+      -Math.PI / 2,
+    );
+    if (guest === "study") {
+      for (const s of [-1, 1])
+        add(wood, s * 1.31, 0.414, -3.58, 0.25, 0.78, 1.15, "walnut");
+      add(ivory, 0, 0.852, -3.58, 3.68, 0.15, 1.37, "marble", "soft");
+      books(0.81, 0.93, -3.51);
+      add(
+        black,
+        -0.32,
+        1.21,
+        -3.36,
+        0.99,
+        0.56,
+        0.046,
+        "brass",
+        "box",
+        0,
+        0,
+        -0.16,
+      );
+      add(black, -0.32, 0.954, -3.65, 0.99, 0.04, 0.58, "brass");
+    } else {
+      add(ivory, 1, 0.45, -3.64, 1.36, 0.76, 1.36, "marble", "cylinder");
+      books(0.92, 0.84, -3.58);
     }
+    lamp(1.66, -4.41, 1.94);
+    plant(-2.15, 0.025, -3.15, 1.26);
   }
-  wall(0, -4, 0.16, 6);
+  place(rooms[5], 3, 6, 1.5, -4);
   add("#827b71", 1.5, 1.48, -6.86, 2.8, 2.94, 0.15, "marble");
   for (let j = -9; j <= 9; j++)
     add(brass, 1.5 + j * 0.14, 1.55, -6.72, 0.04, 3.1, 0.065, "brass");
   add("#daaa71", 1.5, 1.94, -6.59, 1.32, 1.32, 0.055, "brass", "sphere");
   add("#77837e", 1.5, 1.94, -6.55, 1.22, 1.22, 0.055, "brass", "sphere");
-  plant(0.48, 0, -3, 1.1);
-  for (let i = -w; i <= w; i++) {
-    add(black, i, h / 2, 5, 0.055, h, 0.08, "brass");
-    if (i < w) add("#748e9a", i + 0.5, h / 2, 5, 1, h, 0.025, "rail");
-  }
-  add("#738693", 0, 0.54, pent ? 8 : 7, 2 * w, 1.1, 0.05, "rail");
-  add(brass, 0, 1.11, pent ? 8 : 7, 2 * w, 0.055, 0.07, "brass");
-  for (const s of [-1, 1]) plant(s * (w - 1), 0, 6.1, 1.35, true);
-  cushion(4, 0.4, 6, 3, 0.74, 1, sage);
-  if (pent) {
-    cushion(-4, 0.4, 6, 3, 0.74, 1);
-    plant(-2, 0, 7, 1);
-  }
-  bed(rooms[3].x);
-  if (pent) lounge(rooms[6].x, -4);
-  else bed(rooms[6].x);
+  plant(0.48, 0.03, -3, 0.78);
+  contact(1.55, 0.034, -5, 3.54, 4.09);
+  place(rooms[4], 3, 6, -1.5, -4);
   add(wood, -1.47, 1.43, -6.869, 2.95, 2.86, 0.18, "walnut");
   for (let j = 0; j < 4; j++) {
     add(wood, -1.3, 0.43 + j * 0.62, -6.492, 2.03, 0.063, 0.59, "walnut");
@@ -482,8 +537,9 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
     );
     add("#ffda98", -2.43, 0.225 + i * 0.53, -4, 0.044, 0.031, 4.85, "light");
   }
+  place(rooms[5], 3, 6, 1.5, -4);
   add(ivory, 1.55, 0.39, -5, 2.43, 0.78, 2.95, "marble", "tub");
-  add("#5b9394", 1.55, 0.79, -5, 2.09, 0.04, 2.61, "water", "cylinder");
+  add("#5b9394", 1.55, 0.705, -5, 2.09, 0.04, 2.61, "water", "cylinder");
   add(brass, 0.347, 0.69, -4.21, 0.071, 1.38, 0.071, "brass", "cylinder");
   add(brass, 0.575, 1.36, -4.21, 0.52, 0.065, 0.071, "brass");
   for (let j = 0; j < 3; j++)
@@ -500,103 +556,175 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
     );
   add(wood, 2.55, 0.49, -2.3, 0.68, 0.98, 1.7, "walnut");
   add(ivory, 2.55, 1, -2.3, 0.63, 0.23, 0.98, "marble", "soft");
-  lounge(-4, 2);
-  plant(-w + 0.77, 0, 3.8, 1.6);
-  add(wood, -w + 0.57, 0.3, 1.28, 0.86, 0.41, 3.4, "walnut");
-  const dx = rooms[1].x;
-  contact(dx, 0.025, 2, 5.2, 4.13);
-  contact(w - 3.1, 0.025, 1.8, 2.8, 5.4);
-  contact(1.55, 0.03, -5, 3.54, 4.09);
-  for (const s of [-1, 1])
-    add(
-      wood,
-      dx + s * 0.952,
-      0.497,
-      2,
-      0.533,
-      0.94,
-      0.82,
-      "walnut",
-      "cylinder",
-    );
-  add(ivory, dx, 0.943, 2, 3.68, 0.095, 1.46, "marble", "soft");
-  for (let i = -1; i <= 1; i++) {
-    lamp(dx + i, 2);
-    for (const s of [-1, 1]) {
-      for (const a of [-1, 1])
-        for (const b of [-1, 1])
-          add(
-            wood,
-            dx + i + 0.258 * a,
-            0.271,
-            2 + s * 1.21 + 0.21 * b,
-            0.058,
-            0.49,
-            0.058,
-            "walnut",
-            "cylinder",
-            0,
-            a * 0.14,
-            b * 0.12,
-          );
-      cushion(dx + i, 0.512, 2 + s * 1.21, 0.735, 0.18, 0.674, sage);
+  place(rooms[0], 7.3, 7, 0, 2);
+  lounge(0, 2);
+  place(rooms[1], 5.8, 6, 0, 2);
+  const dx = 0;
+  contact(dx, 0.028, 2, 5.2, 4.13);
+  if (roundTable) {
+    add(wood, 0, 0.47, 2, 0.99, 0.93, 0.99, "walnut", "cylinder");
+    add(ivory, 0, 0.942, 2, 2.56, 0.119, 2.56, "marble", "cylinder");
+    add(brass, 0, 2.36, 2, 2.18, 0.38, 2.18, "brass", "halo");
+    add("#ffe5b0", 0, 2.332, 2, 2.194, 0.35, 2.194, "light", "halo");
+    for (let j = 0; j < 6; j++) {
+      const a = (Math.PI * j) / 3,
+        cs = Math.cos(a),
+        sn = Math.sin(a);
+      add(
+        sage,
+        1.72 * cs,
+        0.56,
+        2 + 1.72 * sn,
+        0.91,
+        0.98,
+        0.89,
+        "cloth",
+        "club",
+        Math.PI - a,
+      );
       add(
         brass,
-        dx + i,
-        1.01,
-        2 + s * 0.45,
-        0.538,
+        0.88 * cs,
+        1.014,
+        2 + 0.88 * sn,
+        0.53,
         0.025,
-        0.538,
+        0.53,
         "brass",
         "cylinder",
       );
-      for (const a of [-1, 1])
-        add(
-          brass,
-          dx + i + a * 0.348,
-          1,
-          2 + s * 0.45,
-          0.026,
-          0.015,
-          0.25,
-          "brass",
-        );
       add(
-        "#c1aa86",
-        dx + i + 0.31,
-        1.119,
-        2 + s * 0.19,
-        0.123,
-        0.248,
-        0.123,
-        "rail",
-        "vase",
-      );
-      cushion(dx + i, 0.745, 2 + s * 1.49, 0.73, 0.615, 0.149, sage);
-      add(
-        "#fff9f2",
-        dx + i,
-        1.048,
-        2 + s * 0.45,
+        ivory,
+        0.88 * cs,
+        1.044,
+        2 + 0.88 * sn,
         0.47,
-        0.05,
+        0.048,
         0.47,
         "stone",
         "cylinder",
       );
+      add(
+        brass,
+        0.39 * cs,
+        1.13,
+        2 + 0.39 * sn,
+        0.13,
+        0.27,
+        0.13,
+        "brass",
+        "vase",
+      );
+      if (j % 2 === 0)
+        add(brass, cs, 2.81, 2 + sn, 0.019, 0.86, 0.019, "brass", "cylinder");
+    }
+  } else {
+    for (const s of [-1, 1])
+      add(
+        wood,
+        dx + s * 0.952,
+        0.497,
+        2,
+        0.533,
+        0.94,
+        0.82,
+        "walnut",
+        "cylinder",
+      );
+    add(ivory, dx, 0.943, 2, 3.68, 0.095, 1.46, "marble", "soft");
+    for (let i = -1; i <= 1; i++) {
+      lamp(dx + i, 2);
+      for (const s of [-1, 1]) {
+        for (const a of [-1, 1])
+          for (const b of [-1, 1])
+            add(
+              wood,
+              dx + i + 0.258 * a,
+              0.271,
+              2 + s * 1.21 + 0.21 * b,
+              0.058,
+              0.49,
+              0.058,
+              "walnut",
+              "cylinder",
+              0,
+              a * 0.14,
+              b * 0.12,
+            );
+        cushion(dx + i, 0.512, 2 + s * 1.21, 0.735, 0.18, 0.674, sage);
+        add(
+          brass,
+          dx + i,
+          1.01,
+          2 + s * 0.45,
+          0.538,
+          0.025,
+          0.538,
+          "brass",
+          "cylinder",
+        );
+        for (const a of [-1, 1])
+          add(
+            brass,
+            dx + i + a * 0.348,
+            1,
+            2 + s * 0.45,
+            0.026,
+            0.015,
+            0.25,
+            "brass",
+          );
+        add(
+          "#c1aa86",
+          dx + i + 0.31,
+          1.119,
+          2 + s * 0.19,
+          0.123,
+          0.248,
+          0.123,
+          "rail",
+          "vase",
+        );
+        cushion(dx + i, 0.745, 2 + s * 1.49, 0.73, 0.615, 0.149, sage);
+        add(
+          "#fff9f2",
+          dx + i,
+          1.048,
+          2 + s * 0.45,
+          0.47,
+          0.05,
+          0.47,
+          "stone",
+          "cylinder",
+        );
+      }
     }
   }
   add(sage, dx, 1.212, 2, 0.271, 0.455, 0.271, "marble", "vase");
+  const w = 5.5;
+  place(rooms[2], 5.7, 6, w - 2.75, 2);
+  contact(w - 3.1, 0.035, 1.8, 2.8, 5.4);
+  if (feature === "screens" || pent) {
+    for (let j = 0; j < 32; j++)
+      add(brass, w - 3.8, 0.565, 0.06 + j * 0.111, 0.05, 0.99, 0.042, "brass");
+  }
   add(wood, w - 0.64, 0.54, 1.78, 1.16, 1.05, 5.27, "walnut");
   add(ivory, w - 0.64, 1.1, 1.78, 1.19, 0.13, 5.3, "marble");
   add(black, w - 0.65, 1.18, 1, 0.89, 0.04, 1.28);
   add(wood, w - 3.1, 0.54, 1.8, 1.36, 1.05, 3.7, "walnut");
   add(ivory, w - 3.1, 1.11, 1.8, 1.52, 0.16, 3.87, "marble");
-  for (let i = 0; i < 4; i++) {
-    add(wood, w - 1.7 - i, 1.3, -0.52, 0.98, 2.53, 0.77, "walnut");
-    add(brass, w - 1.32 - i, 1.26, -0.12, 0.033, 1, 0.06, "brass");
+  // Keep the full-height appliances on the outside edge of the kitchen.
+  // The shared wall can contain a bedroom entrance anywhere along its span.
+  add(wood, w - 0.64, 1.94, -0.18, 1.15, 1.56, 1.28, "walnut");
+  for (const y of [1.54, 2.21]) {
+    add(black, w - 1.24, y, -0.18, 0.068, 0.626, 1.12, "brass");
+    add(brass, w - 1.31, y + 0.19, -0.18, 0.096, 0.035, 0.9, "brass");
   }
+  for (let j = 0; j < 7; j++) {
+    add(wood, w - 1.237, 0.57, 0.83 + 0.54 * j, 0.059, 0.91, 0.532, "walnut");
+    add(brass, w - 1.284, 0.89, 0.83 + 0.54 * j, 0.04, 0.028, 0.27, "brass");
+  }
+  for (const z of [0.8, 1.82, 2.84]) lamp(w - 3.1, z, 2.33);
   add(brass, w - 0.63, 1.41, 2.55, 0.06, 0.63, 0.065, "brass");
   add(brass, w - 0.74, 1.69, 2.55, 0.27, 0.062, 0.065, "brass");
   add("#4f4d49", w - 0.71, 1.17, 2.91, 0.78, 0.05, 1.03, "brass", "soft");
@@ -624,10 +752,6 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
       "cylinder",
     );
   }
-  add(black, w - 3.69, 1.69, -0.097, 0.875, 0.733, 0.068, "brass");
-  add(black, w - 3.69, 0.894, -0.097, 0.875, 0.742, 0.068, "brass");
-  for (const y of [1.137, 1.95])
-    add(brass, w - 3.69, y, -0.043, 0.73, 0.032, 0.096, "brass");
   for (let j = 0; j < 2; j++) {
     const z = 1.15 + j * 1.44;
     add(wood, w - 4.16, 0.44, z, 0.128, 0.827, 0.128, "walnut", "cylinder");
@@ -637,16 +761,22 @@ function apartment(n: number, inside: boolean, surfaces: Surfaces) {
   plant(w - 3, 1.21, 3, 0.48);
   return finish();
 }
-export function Dollhouse({ surfaces }: { surfaces: Surfaces }) {
-  const { floor, mode, room, visit,low } = useTour();
-  const get=useThree(s=>s.get)
+export function Dollhouse({
+  surfaces,
+  forms,
+}: {
+  surfaces: Surfaces;
+  forms: Collection;
+}) {
+  const { floor, mode, room, visit, low } = useTour();
+  const get = useThree((s) => s.get);
   const inside = mode === "room";
   const plan = layout(floor);
   const [focus, setFocus] = useState(-1);
   const ref = useRef<T.Group>(null);
   const obj = useMemo(
-    () => apartment(floor, inside, surfaces),
-    [floor, inside, surfaces],
+    () => apartment(floor, inside, surfaces, forms),
+    [floor, inside, surfaces, forms],
   );
   useEffect(() => () => dispose(obj), [obj]);
   useFrame(() => {
@@ -655,24 +785,28 @@ export function Dollhouse({ surfaces }: { surfaces: Surfaces }) {
   const glb = assets.plans[plan.type];
   // Prepare the floor during its approach. Compile for the indoor render
   // target and spot light count before this object joins the visible scene.
-  useEffect(()=>{
-    if(mode!=="extract"||glb||low)return
-    const {gl,camera,scene}=get()
-    if(!gl.extensions.has('KHR_parallel_shader_compile')||!gl.extensions.has('EXT_color_buffer_float'))return
-    const target=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType})
-    const previous=gl.getRenderTarget()
-    const focusLight=new T.PointLight()
-    obj.add(focusLight)
-    try{
-      gl.setRenderTarget(target)
-      void gl.compileAsync(obj,camera,scene)
-    }finally{
-      obj.remove(focusLight)
-      gl.setRenderTarget(previous)
-      target.dispose()
+  useEffect(() => {
+    if (mode !== "extract" || glb || low) return;
+    const { gl, camera, scene } = get();
+    if (
+      !gl.extensions.has("KHR_parallel_shader_compile") ||
+      !gl.extensions.has("EXT_color_buffer_float")
+    )
+      return;
+    const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType });
+    const previous = gl.getRenderTarget();
+    const focusLight = new T.PointLight();
+    obj.add(focusLight);
+    try {
+      gl.setRenderTarget(target);
+      void gl.compileAsync(obj, camera, scene);
+    } finally {
+      obj.remove(focusLight);
+      gl.setRenderTarget(previous);
+      target.dispose();
     }
-  },[get,glb,mode,obj,low])
-  if(mode==="extract")return null
+  }, [get, glb, mode, obj, low]);
+  if (mode === "extract") return null;
   const furniture = <primitive object={obj} />;
   return (
     <group ref={ref} position-y={height(floor) + 0.26} position-z={36}>
@@ -708,15 +842,20 @@ export function Dollhouse({ surfaces }: { surfaces: Surfaces }) {
               >
                 <Plus size={16} />
                 <span
-                  style={{
-                    backgroundImage:
-                      "linear-gradient(transparent,#151719),url(/images/" +
-                      (plan.pent ? "suite" : "room") +
-                      i +
-                      ".webp)",
-                  }}
+                  style={
+                    focus === i
+                      ? {
+                          backgroundImage:
+                            "linear-gradient(transparent 28%, #10161b), url(/images/floors/" +
+                            floor +
+                            "-" +
+                            i +
+                            ".webp)",
+                        }
+                      : undefined
+                  }
                 >
-                  {r.name}
+                  {r.name} · {r.area} m²
                 </span>
               </button>
             </Html>

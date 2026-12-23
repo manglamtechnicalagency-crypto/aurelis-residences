@@ -70,6 +70,7 @@ function setup() {
 export function InteriorPass() {
   const resource = useRef<ReturnType<typeof setup> | null>(null);
   const last = useRef(new T.Matrix4());
+  const view = useRef(new T.Matrix4());
   const movement = useRef({ quiet: 0, slow: 0, reduced: false });
   useLayoutEffect(() => {
     const pass = setup();
@@ -84,13 +85,13 @@ export function InteriorPass() {
     if (!pass) return;
     const state = movement.current;
     camera.updateMatrixWorld();
-    const next = new T.Matrix4().multiplyMatrices(
+    const next = view.current.multiplyMatrices(
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     );
     if (!next.equals(last.current)) {
       state.quiet = 0;
-      if (dt > 0.019 && dt < 0.19) state.slow++;
+      if (dt > 0.021) state.slow++;
       else state.slow = Math.max(0, state.slow - 1);
       if (state.slow >= 3) state.reduced = true;
       last.current.copy(next);
@@ -100,7 +101,7 @@ export function InteriorPass() {
     }
     if (state.reduced) invalidate();
     const { target, quad, uniforms: u } = pass;
-    const scale = state.reduced ? 0.71 : 1;
+    const scale = state.reduced ? 0.67 : 1;
     const w = Math.ceil(gl.domElement.width * scale),
       h = Math.ceil(gl.domElement.height * scale);
     target.setSize(w, h);

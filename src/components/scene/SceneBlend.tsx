@@ -26,7 +26,10 @@ export function SceneBlend({ composited }: { composited: boolean }) {
     const unsubscribe = useTour.subscribe((s, old) => {
       if (!old.ready || s.failed || s.revision === old.revision) return;
       const changed =
-        old.mode !== s.mode || old.room !== s.room || old.amenity !== s.amenity;
+        old.mode !== s.mode ||
+        old.room !== s.room ||
+        old.amenity !== s.amenity ||
+        old.floor !== s.floor;
       if (!changed) return;
       fx.elapsed = 1;
       if (matchMedia("(prefers-reduced-motion: reduce)").matches || old.low)

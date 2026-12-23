@@ -1,3 +1,4 @@
+import { residences } from "./residences";
 export const property = {
   name: "Aurelis",
   suffix: "Residences",
@@ -37,88 +38,8 @@ export const types = [
 export const rooftopLevel = 21;
 export const floors = Array.from({ length: 20 }, (_, i) => 20 - i);
 export function layout(f: number) {
-  const pent = f === 20,
-    premium = f >= 17;
-  const w = pent ? 11 : premium ? 10 : 9,
-    split = pent ? 2 : 0;
-  const rooms = [
-    {
-      name: pent ? "Grand salon" : "Living room",
-      x: -4,
-      z: 2,
-      yaw: 0,
-      area: pent ? 54 : 42,
-      info: "A curved seating group framed by floor-to-ceiling glass.",
-    },
-    {
-      name: "Dining room",
-      x: split + 2,
-      z: 2,
-      yaw: 0,
-      area: 24,
-      info: "A stone dining table under a trio of pendant lights.",
-    },
-    {
-      name: "Kitchen",
-      x: w - 2,
-      z: 1,
-      yaw: 2.9,
-      area: 18,
-      info: "Walnut cabinetry and a marble preparation island.",
-    },
-    {
-      name: "Master suite",
-      x: -(w + 3) / 2,
-      z: -3.6,
-      yaw: 3.14,
-      area: 6 * (w - 3),
-      info: "A king bed with integrated bedside lighting.",
-    },
-    {
-      name: "Walk-in wardrobe",
-      x: -1.6,
-      z: -4,
-      yaw: 3.14,
-      area: 16,
-      info: "Full-height, open walnut shelving.",
-    },
-    {
-      name: pent ? "Private spa" : "Bathroom",
-      x: 1.6,
-      z: -4,
-      yaw: 3.14,
-      area: 16,
-      info: pent
-        ? "A private jacuzzi and a stone vanity."
-        : "A sculptural bath and stone vanity.",
-    },
-    {
-      name: pent ? "Penthouse lounge" : "Guest bedroom",
-      x: (w + 3) / 2,
-      z: -3.6,
-      yaw: 3.14,
-      area: 6 * (w - 3),
-      info: pent
-        ? "An intimate second lounge for evening entertaining."
-        : "A quiet guest suite with a padded headboard.",
-    },
-    {
-      name: pent ? "Outdoor terrace" : "Private balcony",
-      x: 0,
-      z: 6.4,
-      yaw: 0,
-      area: w * (pent ? 6 : 4),
-      info: "An open-air retreat above the marina.",
-    },
-  ];
-  return {
-    rooms,
-    w,
-    pent,
-    premium,
-    type: types[pent ? 2 : premium ? 1 : 0],
-    area: 2 * w * (pent ? 15 : 14),
-  };
+  const home = residences[f - 1] ?? residences[0];
+  return { ...home, type: types[home.pent ? 2 : home.premium ? 1 : 0] };
 }
 export const assets: {
   floor?: string;

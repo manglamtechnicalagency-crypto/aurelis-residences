@@ -19,12 +19,16 @@ Open [the showroom](http://localhost:3100). The demo works without network calls
 
 ## Configure
 
-- Edit `src/data/property.ts` for names, agency credit, location, floor and room descriptions, layout parameters and the optional asset manifest. The monogram is inline in `src/app/page.tsx` and `src/app/icon.svg`. Keep room anchors and camera offsets aligned with geometry when changing the layout.
-- Copy `.env.example` to `.env.local` for local configuration. Set `NEXT_PUBLIC_SITE_URL` to the canonical origin before building for deployment. Its development default is `http://localhost:3000`.
-- To enable notifications set `RESEND_API_KEY`, `VIEWING_FROM` (verified sender) and `VIEWING_TO` (sales inbox) on the server and restart. Keep them out of client variables. The server checks fields and the floor/type combination before sending plain text. A successful provider response with an ID indicates a submitted request, with the actual viewing date still pending confirmation.
+- Edit `src/data/property.ts` for branding and property metadata. The twenty furnished layouts live in `src/data/residences.ts`. Each split divides a bay in metres along X or Z. Walls, openings, furniture placement, room areas, camera positions, lights and the floor picker use these same dimensions.
+- Copy `.env.example` to `.env.local` for local configuration. Set `NEXT_PUBLIC_SITE_URL` to the canonical origin before building. The default is `https://aurelis-residences.pages.dev`.
+- To enable notifications set `RESEND_API_KEY`, `VIEWING_FROM` (verified sender) and `VIEWING_TO` (sales inbox) on the server and restart. Keep them out of client variables. In a Node deployment, the server checks fields and the floor/type combination before sending plain text. A successful provider response with an ID indicates a submitted request, with the actual viewing date still pending confirmation.
 - With any of those three settings absent, GET `/api/enquiries` reports demo mode. Valid POSTs return `sent: false` and `demo: true` without storing or mailing the submission. The client shows that distinction. There is no database or WhatsApp dependency.
 
-### Top floor and rooftop
+### Exploring the residences
+
+Use [floor 1](http://localhost:3100/?floor=1), [floor 13](http://localhost:3100/?floor=13) or any `?floor=1` through `?floor=20` link. Select an apartment in the tower to watch the floor slide out. In a plan, ↑ and ↓ change floors and retain the top-down projection. In a room, ← and → move between viewpoints. Escape stops playback, returns to the floor, or returns to the tower.
+
+Play tour moves through eight views. Opening a panel interrupts playback until the panel closes. Dragging or zooming hands control back to the visitor. The separate Orbit button rotates the tower. The reduced-motion preference skips camera flights and the room sweep.
 
 Open [floor 20](http://localhost:3100/?start=penthouse) for the furnished penthouse or [the rooftop lounge](http://localhost:3100/?start=rooftop) to see the terrace. The roof and penthouse have separate click targets on the tower. Use Rooftop from the penthouse plan or Floor 20 from the roof to switch directly between them. Both destinations also appear in Explore floors.
 
@@ -33,18 +37,18 @@ Open [floor 20](http://localhost:3100/?start=penthouse) for the furnished pentho
 ```sh
 npm run check
 npm run lint
+npm test
 npm run build
-npm run start -- --port 3180
 ```
 
-In another PowerShell window, run the following against the production server. Omit the environment variable for the development server on port 3100.
+Run the browser suite with the development server running on port 3100. To use a different port, set `BASE_URL` before running the tests.
 
 ```powershell
 npx playwright install chromium
-$env:BASE_URL='http://localhost:3180'
+$env:BASE_URL='http://localhost:3000'
 npm test
 ```
 
-Use a Node deployment supporting Next.js route handlers. Before public launch, review the demo content, replace the architectural art with approved production assets, test the real sales inbox with consent, and configure traffic limits and the applicable privacy notice. Confirm performance on the intended hardware.
+The build exports static files into `out/` for Cloudflare Pages. The deployed showcase validates demo enquiries locally. For a Node deployment with a POST handler, set `AURELIS_SERVER=true` for both the build and start commands. Keep sales credentials out of static builds.
 
 Development credit [Manglam Technical Agency](https://manglamtechnicalagency.com).

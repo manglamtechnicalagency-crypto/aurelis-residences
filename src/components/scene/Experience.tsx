@@ -1,8 +1,14 @@
 import { SceneBlend } from "./SceneBlend";
 import { InteriorPass } from "./InteriorPass";
+import { MotionResolution } from "./MotionResolution";
 import { maps, prepare } from "./materials";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useTexture, ContactShadows, useProgress } from "@react-three/drei";
+import {
+  useGLTF,
+  useTexture,
+  ContactShadows,
+  useProgress,
+} from "@react-three/drei";
 import * as T from "three";
 import { Suspense, useEffect, useState } from "react";
 import { useTour } from "@/stores/experience";
@@ -12,6 +18,8 @@ import { Building, height } from "./Building";
 import { Amenities } from "./Amenities";
 import { Dollhouse } from "./Dollhouse";
 import { Guard } from "./Optional";
+const collection = "/models/collection.glb";
+useGLTF.preload(collection, false, false);
 function World() {
   const mode = useTour((s) => s.mode),
     floor = useTour((s) => s.floor),
@@ -24,22 +32,26 @@ function World() {
   );
   const composited = apartment && !low && supported;
   const surfaces = useTexture(maps, prepare);
+  const { nodes } = useGLTF(collection, false, false);
   useFrame(() => {
     if (!ready) set({ ready: true });
   });
   return (
     <>
       <CameraController />
+      <MotionResolution composited={composited} />
       {composited && <InteriorPass />}
       <SceneBlend composited={composited} />
       <Lighting map={surfaces.sky} />
-      {(apartment||mode==="extract") && (
+      {(apartment || mode === "extract") && (
         <>
-          <Dollhouse surfaces={surfaces} />
+          <Dollhouse surfaces={surfaces} forms={nodes} />
           {mode === "plan" && !low && (
             <ContactShadows
+              key={floor}
               position={[0, height(floor) - 0.25, 36]}
               scale={34}
+              resolution={256}
               frames={1}
               blur={2.4}
               opacity={0.7}

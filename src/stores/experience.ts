@@ -18,6 +18,7 @@ const initial = {
   failed: false,
   top: false,
   facade: false,
+  playing: false,
   revision: 0,
   zoom: 0,
   booking: false,
@@ -25,24 +26,29 @@ const initial = {
 export const useTour = create<
   typeof initial & {
     set: (s: Partial<typeof initial>) => void;
-    visit: (mode: Mode, n?: number) => void;
+    visit: (mode: Mode, n?: number, playing?: boolean) => void;
   }
 >((set) => ({
   ...initial,
   set,
-  visit: (mode, n = 0) =>
+  visit: (mode, n = 0, playing = false) =>
     set((s) => ({
-      mode: mode === "extract" && s.failed ? "plan" : mode,
+      mode:
+        mode === "extract" &&
+        (s.failed || s.mode === "plan" || s.mode === "room")
+          ? "plan"
+          : mode,
+      playing,
       hover: 0,
       panel: null,
-      top: false,
+      top: mode === "plan" && s.mode === "plan" ? s.top : false,
       facade: false,
       zoom: 0,
       revision: s.revision + 1,
       floor:
         mode === "building" || mode === "amenity"
           ? 0
-          : mode === "extract"
+          : mode === "extract" || (mode === "plan" && n)
             ? n
             : s.floor,
       room: mode === "room" ? n : 0,

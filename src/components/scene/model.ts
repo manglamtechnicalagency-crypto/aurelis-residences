@@ -1,4 +1,5 @@
 import { materialFor, type Surfaces } from "./materials";
+import type { Room } from "@/data/residences";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 export type Finish =
@@ -18,7 +19,9 @@ export type Finish =
   | "plaster"
   | "painting"
   | "contact";
+type Form = "club" | "crescent" | "pebble" | "arch" | "halo" | "lantern";
 type Shape =
+  | Form
   | "box"
   | "soft"
   | "sphere"
@@ -33,7 +36,11 @@ type Shape =
   | "spindle"
   | "curtain"
   | "throw";
-function geometry(shape: Shape) {
+export type Collection = Record<string, T.Object3D>;
+function geometry(shape: Shape, kit?: Collection) {
+  const template = kit?.[shape];
+  if (template instanceof T.Mesh)
+    return (template.geometry as T.BufferGeometry).clone();
   switch (shape) {
     case "pillow": {
       const g = new RoundedBoxGeometry(1, 1, 1, 2, 0.23);
@@ -139,7 +146,7 @@ function geometry(shape: Shape) {
       );
     }
     case "soft":
-      return new RoundedBoxGeometry(1, 1, 1, 2, 0.12);
+      return new RoundedBoxGeometry(1, 1, 1, 1, 0.12);
     case "sphere":
       return new T.SphereGeometry(0.5, 16, 10);
     case "leaf": {
@@ -179,8 +186,36 @@ function geometry(shape: Shape) {
       return new T.BoxGeometry();
   }
 }
-export function model(maps: Surfaces) {
+export function model(maps: Surfaces, kit?: Collection) {
   const group = new T.Group();
+  // Bake each room's frame into the instance matrices so that furnishings
+  // in different wings can share one draw call and one material.
+  let frame:
+    | {
+        x: number;
+        z: number;
+        ox: number;
+        oz: number;
+        sx: number;
+        sz: number;
+        yaw: number;
+        cos: number;
+        sin: number;
+      }
+    | undefined;
+  function place(room?: Room, width = 1, depth = 1, ox = 0, oz = 0) {
+    frame = room && {
+      x: room.x,
+      z: room.z,
+      ox,
+      oz,
+      sx: room.span / width,
+      sz: room.run / depth,
+      yaw: room.yaw,
+      cos: Math.cos(room.yaw),
+      sin: Math.sin(room.yaw),
+    };
+  }
   let level = 0;
   const beginLevel = (n: number) => {
     level = n;
@@ -212,6 +247,19 @@ export function model(maps: Surfaces) {
     roll = 0,
     pitch = 0,
   ) {
+    if (frame) {
+      const { ox, oz, cos, sin, sx, sz } = frame;
+      const dx = (x - ox) * sx,
+        dz = (z - oz) * sz;
+      x = frame.x + dx * cos + dz * sin;
+      z = frame.z + dz * cos - dx * sin;
+      // Use local axes for armchairs, side panels and floor shadow cards.
+      const turned = Math.abs(Math.sin(yaw)) > 0.707;
+      w *= turned ? sz : sx;
+      if (shape === "pane" && Math.abs(pitch) > 1.5) h *= turned ? sx : sz;
+      else d *= turned ? sx : sz;
+      yaw += frame.yaw;
+    }
     if (shape === "cylinder" && Math.max(w, d) < 0.35) shape = "spindle";
     const id = shape + finish;
     if (!batches.has(id))
@@ -337,16 +385,36 @@ export function model(maps: Surfaces) {
         shape === "vase"
       )
         material.side = T.DoubleSide;
-      const m = new T.InstancedMesh(geometry(shape), material, matrices.length);
+      const m = new T.InstancedMesh(
+        geometry(shape, kit),
+        material,
+        matrices.length,
+      );
       matrices.forEach((matrix, i) => {
         m.setMatrixAt(i, matrix);
         m.setColorAt(i, colors[i]);
       });
       // Keep UV offsets and window variation attached to the original level
       // while the translation column moves during extraction.
-      if (["stone","walnut","oak","cloth","marble","rail","window"].includes(f)){
-        const originZ=Float32Array.from(matrices,matrix=>matrix.elements[14])
-        m.geometry.setAttribute("originZ",new T.InstancedBufferAttribute(originZ,1))
+      if (
+        [
+          "stone",
+          "walnut",
+          "oak",
+          "cloth",
+          "marble",
+          "rail",
+          "window",
+        ].includes(f)
+      ) {
+        const originZ = Float32Array.from(
+          matrices,
+          (matrix) => matrix.elements[14],
+        );
+        m.geometry.setAttribute(
+          "originZ",
+          new T.InstancedBufferAttribute(originZ, 1),
+        );
       }
       if (ranges.size) {
         m.userData.ranges = ranges;
@@ -377,7 +445,7 @@ export function model(maps: Surfaces) {
       -Math.PI / 2,
     );
   }
-  return { beginLevel, add, plant, border, finish, rand, contact };
+  return { beginLevel, add, plant, border, finish, rand, contact, place };
 }
 export function dispose(group: T.Group) {
   group.traverse((obj) => {

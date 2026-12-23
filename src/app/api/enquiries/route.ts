@@ -1,6 +1,7 @@
 import { enquiry } from "@/lib/enquiry";
 import { property, layout } from "@/data/property";
-export const dynamic = "force-static";
+// Cache the capability check without stripping the headers from POST in dev.
+export const revalidate = false;
 const { RESEND_API_KEY: key, VIEWING_FROM: from, VIEWING_TO: to } = process.env;
 const demo = !(key && from && to);
 export function GET() {

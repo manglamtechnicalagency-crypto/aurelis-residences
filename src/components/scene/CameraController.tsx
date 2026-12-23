@@ -41,7 +41,19 @@ export function CameraController() {
   const goal = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
   const destination = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
   const moving = useRef(false);
-  const prior = useRef({ mode, room, amenity });
+  const prior = useRef({ mode, floor, room, amenity });
+  const tourTime = useRef(0);
+  const playing = useTour((s) => s.playing);
+  const panel = useTour((s) => s.panel);
+  useLayoutEffect(() => {
+    if (!playing || panel) return;
+    const resume = () => {
+      if (!document.hidden) invalidate();
+    };
+    resume();
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, [playing, panel, invalidate]);
   const lastHeading = useRef(NaN);
   const reduced = useRef(false);
   const firstFrame = useRef(true);
@@ -53,30 +65,33 @@ export function CameraController() {
       y = height(floor) + 0.26,
       plan = layout(floor);
     const mobile = aspect < 0.85;
+    const compact = size.height <= 530 && aspect > 1;
+    const spot = plan.rooms[room];
+    tourTime.current = 0;
     const target =
       mode === "amenity"
         ? { ...amenities[amenity] }
         : mode === "room"
           ? pose(
-              plan.rooms[room].x + [1.26, -1.48, 0.12, 0, 0, 0, 0, 0][room],
-              y + (room === 7 ? 1.66 : 1.48),
-              36 +
-                plan.rooms[room].z +
-                [2.51, 2.66, 3.19, 2.38, 2.35, 2.47, 2.38, 0][room],
+              spot.eyeX,
+              y + [1.54, 1.61, 1.69, 1.52, 1.48, 1.55, 1.53, 1.66][room],
+              36 + spot.eyeZ,
               0.01,
-              [0.719, -0.63, -0.12, 0, 0.31, 0, 0, Math.PI][room],
-              room === 7 ? 0.081 : 0.16,
-              76,
+              spot.look,
+              room === 7 ? 0.125 : room === 5 ? 0.275 : 0.15,
+              (mobile ? 92 : 73) + (spot.run < 4 ? 9 : 0),
               36,
             )
           : mode === "plan"
             ? pose(
                 0,
                 y + 0.7,
-                36,
+                36 + (plan.terrace - 2) / 2,
                 Math.max(
-                  top ? 32 : 37,
-                  (plan.w * 2 + (mobile ? 10 : 7)) / aspect / 0.69,
+                  (top ? 32 : 36) +
+                    (plan.terrace - 2) * 1.6 +
+                    (compact ? 12 : 0),
+                  (plan.w * 2 + (mobile ? 10 : 8)) / aspect / 0.69,
                 ),
                 top ? 0 : 0.42,
                 top ? 1.569 : 0.88,
@@ -96,8 +111,13 @@ export function CameraController() {
                 );
     if (mode === "amenity" && mobile) target.f += 16;
     destination.current = target;
-    const { mode: was, room: prevRoom, amenity: prevAmenity } = prior.current;
-    prior.current = { mode, room, amenity };
+    const {
+      mode: was,
+      floor: prevFloor,
+      room: prevRoom,
+      amenity: prevAmenity,
+    } = prior.current;
+    prior.current = { mode, floor, room, amenity };
     // Keep large changes of scene clear of ceilings, walls and the tower core.
     // The outgoing view is briefly retained by SceneBlend during these moves.
     const fromApartment = was === "plan" || was === "room";
@@ -116,6 +136,17 @@ export function CameraController() {
     }
     if (mode === "plan" && was === "room")
       Object.assign(c, target, { r: target.r * 0.77, e: target.e - 0.19 });
+    if (
+      mode === "plan" &&
+      (was === "building" ||
+        was === "amenity" ||
+        (was === "plan" && prevFloor !== floor))
+    ) {
+      Object.assign(c, target, {
+        y: target.y - 1.55 * Math.sign(floor - prevFloor),
+        r: target.r * 1.06,
+      });
+    }
     if (mode === "extract" && fromApartment)
       Object.assign(c, pose(0, y, 0, mobile ? 116 : 92, 0.79, 0.24));
     if (mode === "building" && was === "extract") c.slide = 0;
@@ -141,11 +172,11 @@ export function CameraController() {
       const d = mobile ? 86 : 66;
       t.to(c, {
         ...pose(0, y, 0, d, a, 0.125, 40),
-        duration: floor === 20 ? 1.23 : 0.78,
+        duration: floor === 20 ? 0.92 : 0.68,
         ease: "sine.inOut",
       }).to(c, {
         ...pose(0, y + 1, 36, d * 0.74, a - 0.11, 0.585, 39, 36),
-        duration: 1.12,
+        duration: 0.94,
         ease: "sine.inOut",
       });
     } else {
@@ -156,8 +187,8 @@ export function CameraController() {
           mode === "building" && !revision
             ? 1.85
             : mode === "plan"
-              ? 0.93
-              : 1.17,
+              ? 0.79
+              : 0.94,
         ease: mode === "room" || was === "room" ? "power2.out" : "sine.inOut",
       });
     }
@@ -175,6 +206,7 @@ export function CameraController() {
     facade,
     revision,
     aspect,
+    size.height,
     visit,
     invalidate,
   ]);
@@ -183,6 +215,8 @@ export function CameraController() {
       points = new Map<number, Vector3>();
     function halt() {
       if (mode === "extract") return false;
+      if (useTour.getState().playing)
+        useTour.getState().set({ playing: false });
       if (useTour.getState().hover) useTour.getState().set({ hover: 0 });
       document.documentElement.classList.add("navigating");
       if (moving.current) {
@@ -279,10 +313,29 @@ export function CameraController() {
     // frame or a tab becoming visible again cannot skip the whole move.
     if (moving.current && tween.current) {
       const t = tween.current;
-      t.time(t.time() + (firstFrame.current ? 1 / 60 : Math.min(0.05, dt)));
+      t.time(t.time() + (firstFrame.current ? 1 / 60 : Math.min(0.085, dt)));
       firstFrame.current = false;
       if (moving.current) invalidate();
     } else {
+      if (playing && !panel && !document.hidden) {
+        const delta = Math.min(0.09, dt);
+        tourTime.current += delta;
+        if (mode === "building") {
+          goal.current.a += delta * 0.14;
+          if (!document.documentElement.classList.contains("navigating"))
+            document.documentElement.classList.add("navigating");
+        } else if (mode === "room") {
+          if (!reduced.current)
+            goal.current.a =
+              destination.current.a + 0.35 * Math.sin(tourTime.current * 0.66);
+          if (tourTime.current >= 5.8) {
+            tourTime.current = 0;
+            if (room === 7) visit("plan");
+            else visit("room", room + 1, true);
+          }
+        }
+        invalidate();
+      }
       for (const key of [
         "x",
         "y",
@@ -319,12 +372,13 @@ export function CameraController() {
     );
     cam.lookAt(c.x, c.y, c.z);
     cam.fov = c.f;
-    if (aspect < 0.85 && mode === "plan")
+    const landscape = size.height <= 530 && aspect > 1;
+    if ((aspect < 0.85 || landscape) && mode === "plan")
       cam.setViewOffset(
         size.width,
         size.height,
-        size.width * 0.065,
-        size.height * 0.085,
+        size.width * (landscape ? -0.035 : 0.065),
+        size.height * (landscape ? 0.083 : size.height < 620 ? 0.116 : 0.085),
         size.width,
         size.height,
       );

@@ -6,9 +6,10 @@ import { layout, types, floors } from "@/data/property";
 import { useTour } from "@/stores/experience";
 import { Button } from "../ui/button";
 import { ArrowUpRight } from "lucide-react";
+const staticTour = process.env.NEXT_PUBLIC_STATIC_TOUR === "true";
 export function Booking() {
   const { floor, set } = useTour();
-  const [demo, setDemo] = useState<boolean | null>(null);
+  const [demo, setDemo] = useState<boolean | null>(staticTour ? true : null);
   const [status, update] = useState("");
   const [problem, error] = useState("");
   const {
@@ -23,6 +24,7 @@ export function Booking() {
   });
   const type = useWatch({ control, name: "type" });
   useEffect(() => {
+    if (staticTour) return;
     fetch("/api/enquiries")
       .then((r) => r.json())
       .then((v) => setDemo(v.demo))
@@ -30,6 +32,12 @@ export function Booking() {
   }, []);
   async function submit(data: Enquiry) {
     error("");
+    if (demo) {
+      update(
+        "Demo complete. Your details passed validation. Nothing was sent or saved.",
+      );
+      return;
+    }
     try {
       const res = await fetch("/api/enquiries", {
         method: "POST",
@@ -46,11 +54,7 @@ export function Booking() {
             : "Demo complete. Your details passed validation. Nothing was sent or saved.",
         );
     } catch {
-      // Static Pages deployments have no route handler. Keep the showcase
-      // enquiry usable there while full Next deployments retain validation.
-      update(
-        "Demo complete. Your details passed validation. Nothing was sent or saved.",
-      );
+      error("Delivery could not be confirmed. Please try again.");
     }
   }
   if (status)

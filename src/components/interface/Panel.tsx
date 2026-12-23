@@ -4,6 +4,48 @@ import { useTour } from "@/stores/experience";
 import { amenities, layout, floors, property as p } from "@/data/property";
 import { Booking } from "./Booking";
 import { Button } from "../ui/button";
+import { palettes, privateSpace } from "@/data/residences";
+export function MiniPlan({ floor }: { floor: number }) {
+  const { w, rooms, palette, terrace } = layout(floor);
+  const color = palettes[palette][1];
+  return (
+    <svg
+      className="blueprint"
+      viewBox={[-w - 0.3, -7.3, w * 2 + 0.6, 12.6 + terrace].join(" ")}
+      aria-hidden="true"
+    >
+      {rooms.map((r) => (
+        <g key={r.key}>
+          <rect
+            x={r.x - r.width / 2}
+            y={r.z - r.depth / 2}
+            width={r.width}
+            height={r.depth}
+            stroke="#564837"
+            strokeWidth=".24"
+            fill={color}
+            fillOpacity={
+              privateSpace(r.key) ? 0.29 : r.key === "terrace" ? 0.12 : 0.045
+            }
+          />
+          {r.key === "dining" ? (
+            <ellipse cx={r.x} cy={r.z} rx={1.35} ry={0.78} fill={color} />
+          ) : (
+            <rect
+              x={r.x - r.width * 0.24}
+              y={r.z - r.depth * 0.215}
+              width={r.width * 0.48}
+              height={r.depth * 0.43}
+              rx=".3"
+              fill={color}
+              fillOpacity={r.key === "terrace" ? 0 : 0.7}
+            />
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+}
 export function Panel() {
   const { panel, set, floor, visit, low } = useTour();
   const plan = layout(floor);
@@ -59,16 +101,16 @@ export function Panel() {
                 are illustrative.
               </p>
               <p>
-                Floors 1–16 · Luxury residences · {layout(1).area} m²
+                Floors 1–16 · Luxury residences
                 <br />
-                Floors 17–19 · Premium residences · {layout(17).area} m²
+                Floors 17–19 · Premium residences
                 <br />
                 Floor 20 · Signature penthouse · {layout(20).area} m²
               </p>
               <p>
                 Drag to look around, pinch or scroll to zoom, and select a floor
-                to see the furnished plan. Use Explore rooms for a
-                keyboard-accessible tour.
+                to see the furnished plan. Use ↑ and ↓ to change floors, ← and →
+                to change rooms, and Escape to go back.
               </p>
               <label className="flex gap-3 items-center min-h-11">
                 <input
@@ -96,19 +138,36 @@ export function Panel() {
                 Rooftop lounge
                 <ArrowUpRight />
               </button>
-              {floors.map((n) => (
-                <button
-                  key={n}
-                  className="row"
-                  aria-pressed={floor === n}
-                  onClick={() => visit("extract", n)}
-                >
-                  <b>{String(n).padStart(2, "0")}</b>
-                  <span>{layout(n).type}</span>
-                  {layout(n).area} m²
-                  <ArrowUpRight />
-                </button>
-              ))}
+              {floors.map((n) => {
+                const home = layout(n);
+                return (
+                  <button
+                    key={n}
+                    className="row residence-row"
+                    aria-label={
+                      String(n).padStart(2, "0") +
+                      " " +
+                      home.type +
+                      " · " +
+                      home.name +
+                      " · " +
+                      home.area +
+                      " m²"
+                    }
+                    aria-pressed={floor === n}
+                    onClick={() => visit("extract", n)}
+                  >
+                    <b>{String(n).padStart(2, "0")}</b>
+                    <MiniPlan floor={n} />
+                    <span>
+                      {home.name}
+                      <small>{home.type}</small>
+                    </span>
+                    {home.area} m²
+                    <ArrowUpRight />
+                  </button>
+                );
+              })}
               <button className="row" onClick={() => visit("amenity", 1)}>
                 Ground · Reception lobby
                 <ArrowUpRight />

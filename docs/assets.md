@@ -25,9 +25,15 @@ Edit the value of `assets` in `src/data/property.ts`. No paths are configured by
 | panoramas | Dictionary keyed by exact room name. Supply licensed, seamless 2:1 equirectangular JPEG or WebP files. A panorama overrides the modeled room with an inward-facing sphere. Ordinary photos are unsuitable. |
 | hdr | A local HDR or EXR environment URL for Drei. |
 
-Each unit is a metre. Export Y-up glTF 2.0 with applied transforms and physically based materials. Keep the ground and crown separate from a replaceable floor. Use Meshopt for compressed geometry via Drei useGLTF. The bundled demo uses instancing and WebP, with no shipped GLB or KTX2 dependency. For a KTX2 pipeline, provision a compatible transcoder and configure GLTFLoader first. Use local assets for offline operation. Author a cutaway to suit the same room anchors or update `layout()` and `CameraController.tsx` together. Changing a room name also changes the panorama key.
+Each unit is a metre. Export Y-up glTF 2.0 with applied transforms and physically based materials. Keep the ground and crown separate from a replaceable floor. Use Meshopt for compressed geometry via Drei useGLTF. The bundled demo uses instancing, WebP textures and one shared Blender GLB. For a KTX2 pipeline, provision a compatible transcoder and configure GLTFLoader first. Use local assets for offline operation. Author a cutaway to suit the same room anchors or update `layout()` and `CameraController.tsx` together. Changing a room name also changes the panorama key.
 
-## Blender source generator
+## Blender collection and fallback gallery
+
+The live apartments use six original pieces in `public/models/collection.glb`. Run `blender --background --factory-startup --python scripts/collection.py` to regenerate them in Blender 4.5, or run the script with the matching bpy Python package. The exported meshes have unit bounds. The showroom applies the material, orientation and size of each instance. Keep the object names crescent, club, pebble, halo, arch and lantern when editing the kit.
+
+Run `node scripts/gallery.mjs` with the development server on port 3000 to capture all 20 floor plans and 160 room views. Pass individual floor numbers to update a subset. `BASE_URL` overrides the server address. These WebP images under `public/images/floors/` are available to visitors without WebGL. The room index follows the tour order.
+
+## Earlier Blender reference generator
 
 Use Blender 4.x in a clean background session from the project root. The generator writes under `public/models` and overwrites the named export. It converts Y-up metres into Blender coordinates before glTF export.
 
