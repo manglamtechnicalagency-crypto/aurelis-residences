@@ -2,32 +2,61 @@ import type { Surfaces } from "./materials";
 import * as T from "three";
 import { useMemo, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { model, dispose, balconyGeometry } from "./model";
+import { model, dispose, balconyGeometry, type Collection } from "./model";
 import { floors, assets, rooftopLevel } from "@/data/property";
 import { useTour } from "@/stores/experience";
 import { OptionalModel } from "./Optional";
 import { motionState } from "./motionState";
+import { signature } from "@/data/floor-designs";
 
 export const height = (n: number) => 6 + (n - 1) * 3.4;
 const ivory = "#ecdcc5",
   bronze = "#996d48",
   dark = "#38291f";
-const selectable = [rooftopLevel, ...floors];
+// Two pick volumes follow the terrace and the smaller setback roof lantern.
+const selectable = [rooftopLevel, ...floors].map((n) => {
+  const { offset, width, depth } = outline(n);
+  const terrace = n === rooftopLevel;
+  return {
+    n,
+    x: offset,
+    y: height(n) + (terrace ? 1.9 : 1.45),
+    z: 0,
+    w: width - 0.7,
+    h: terrace ? 4.2 : 3.4,
+    d: depth - 0.7,
+  };
+});
+selectable.push({
+  n: rooftopLevel,
+  x: 0,
+  y: 79.55,
+  z: -3,
+  w: 16.45,
+  h: 3.1,
+  d: 8.49,
+});
 function outline(i: number) {
   if (i === rooftopLevel)
     return { width: 27, depth: 20, offset: 0, skyGarden: false };
   const skyGarden = i % 5 === 0;
-  const offset = Math.sin(i * 0.49) * 1.48;
-  const width = 29.65 + Math.cos(i * 0.49) * 1.48 + (skyGarden ? 1.66 : 0);
-  const depth = 21.3 + Math.sin(i * 0.49) * 1.32 + (skyGarden ? 1.27 : 0);
+  const design = signature(i);
+  const offset = design.offset;
+  const width = 29.2 + design.terrace * 0.8 + (skyGarden ? 1.1 : 0);
+  const depth = 20.6 + design.terrace + (skyGarden ? 0.7 : 0);
   return { skyGarden, width, depth, offset };
 }
-function tower(surfaces: Surfaces, levels: number[]) {
-  const { beginLevel, add, plant, border, finish, rand } = model(surfaces);
+function tower(surfaces: Surfaces, levels: number[], forms: Collection) {
+  const { beginLevel, add, plant, border, finish, rand } = model(
+    surfaces,
+    forms,
+  );
   for (const i of levels) {
     beginLevel(i);
     const y = height(i);
     const { skyGarden, width, depth, offset } = outline(i);
+    const design = signature(i);
+    const above = outline(i + 1);
     const slab = (
       dy: number,
       w: number,
@@ -37,7 +66,8 @@ function tower(surfaces: Surfaces, levels: number[]) {
       metal = false,
     ) =>
       add(color, offset, y + dy, 0, w, h, d, metal ? "brass" : "stone", "slab");
-    slab(0.02, width, skyGarden ? 0.46 : 0.36, depth, "#fffdf7");
+    // Layer limestone fascia, a champagne nosing and a recessed, illuminated soffit.
+    slab(0.02, width, skyGarden ? 0.46 : 0.36, depth, "#fff7e7");
     if (skyGarden)
       slab(-0.289, width - 0.07, 0.135, depth - 0.07, "#9d7149", true);
 
@@ -54,14 +84,31 @@ function tower(surfaces: Surfaces, levels: number[]) {
       offset,
       y - (skyGarden ? 0.37 : 0.245),
       0,
-      width - 0.093,
-      0.038,
-      depth - 0.093,
+      width - 0.056,
+      skyGarden ? 0.099 : 0.064,
+      depth - 0.056,
       "light",
       "slab",
     );
     slab(-0.2, width - 0.15, 0.085, depth - 0.15, bronze, true);
-    slab(skyGarden ? -0.421 : -0.29, width - 0.42, 0.11, depth - 0.42, dark);
+    slab(
+      skyGarden ? -0.46 : -0.324,
+      width - 0.14,
+      0.11,
+      depth - 0.14,
+      "#704832",
+    );
+    add(
+      "#af7951",
+      offset,
+      y - (skyGarden ? 0.527 : 0.394),
+      0,
+      width - 0.59,
+      0.04,
+      depth - 0.59,
+      "walnut",
+      "slab",
+    );
     add("#19191b", 0, y + 1.65, 0, 21.98, 3.2, 13.98);
     for (const side of [-1, 1]) {
       for (const end of [-1, 1]) {
@@ -90,6 +137,37 @@ function tower(surfaces: Surfaces, levels: number[]) {
           "pane",
           (side * Math.PI) / 2,
         );
+      }
+      // Paired bronze blades tie the changing balcony outlines together.
+      // The central slots are set back to catch the late sunlight.
+      for (const edge of [-1, 1]) {
+        const x = edge * 10.19;
+        const z = side * 6.19;
+        add(
+          "#c9a77c",
+          x,
+          y + 1.68,
+          side * 7.68,
+          0.55,
+          3.04,
+          1.12,
+          "stone",
+          "soft",
+        );
+        add("#644530", x, y + 1.68, side * 8.255, 0.32, 2.96, 0.064, "brass");
+        add("#ffc585", x, y + 1.68, side * 8.296, 0.049, 2.77, 0.041, "light");
+        add(
+          "#d3b38b",
+          edge * 11.56,
+          y + 1.68,
+          z,
+          0.97,
+          3.04,
+          0.46,
+          "stone",
+          "soft",
+        );
+        add("#ad8054", edge * 12.06, y + 1.68, z, 0.083, 3, 0.28, "brass");
       }
       for (let j = -8; j <= 8; j++)
         add(dark, j * 1.375, y + 1.65, side * 7.09, 0.078, 3.32, 0.18, "brass");
@@ -161,33 +239,144 @@ function tower(surfaces: Surfaces, levels: number[]) {
           "cylinder",
         );
       }
-      // Recessed metal screens and a planted terrace at each fifth storey.
-      const bay = side * (Math.floor((i - 1) / 3) % 2 ? 7.05 : -6.42);
-      const front = side * (depth / 2 - 0.52);
-      for (let k = -3; k <= 3; k++) {
+      // Distinct architectural screens, loggias and structural portals at each floor.
+      const bay = side * (design.offset >= 0 ? 6.1 : -6.1);
+      // Keep the full-height screen within the shared footprint of both slabs.
+      const front = side * (Math.min(depth, above.depth) / 2 - 0.65);
+      const out =
+        side *
+        (Math.min(
+          width / 2 + side * offset,
+          above.width / 2 + side * above.offset,
+        ) -
+          0.46);
+      const span = Math.min(8.2, 3.4 + design.bays * 0.48);
+      const center = bay * 0.68 + offset * 0.35;
+      if (design.facade === "arcade") {
+        for (let k = 0; k < design.bays; k++) {
+          const x = center + ((k + 0.5) / design.bays - 0.5) * span;
+          const w = span / design.bays;
+          add(
+            design.stone,
+            x - w * 0.46,
+            y + 1.14,
+            front,
+            0.17,
+            2.05,
+            0.28,
+            "stone",
+          );
+          add(
+            design.stone,
+            x + w * 0.46,
+            y + 1.14,
+            front,
+            0.17,
+            2.05,
+            0.28,
+            "stone",
+          );
+          add(
+            design.metal,
+            x,
+            y + 2.46,
+            front,
+            w,
+            0.92,
+            0.26,
+            "brass",
+            "arch",
+            side > 0 ? 0 : Math.PI,
+          );
+        }
+      } else if (design.facade === "fins") {
+        for (let k = 0; k < design.bays; k++)
+          add(
+            design.metal,
+            center + (k / (design.bays - 1) - 0.5) * span,
+            y + 1.68,
+            front,
+            0.14,
+            3.04,
+            0.62,
+            "brass",
+            "box",
+            side * (0.35 + i * 0.017),
+          );
+      } else if (design.facade === "loggia") {
+        for (let k = 0; k <= design.bays; k++)
+          add(
+            design.stone,
+            center + (k / design.bays - 0.5) * span,
+            y + 1.7,
+            front,
+            0.35,
+            3.02,
+            0.62,
+            "stone",
+            "soft",
+          );
         add(
-          k === -3 || k === 3 ? "#c09a68" : "#916039",
-          bay + 0.229 * k,
-          y + 1.63,
+          design.metal,
+          center,
+          y + 2.95,
           front,
-          0.087,
-          3.02,
-          0.42,
+          span + 0.5,
+          0.21,
+          0.87,
           "brass",
-          "box",
-          side * 0.32,
         );
-      }
-      const out = offset + side * (width / 2 - 0.46);
-      for (let k = -4; k <= 4; k++)
+      } else if (design.facade === "gallery") {
         add(
-          "#ac7b4e",
+          design.stone,
+          center,
+          y + 0.44,
+          front,
+          span,
+          0.46,
+          0.7,
+          "stone",
+          "soft",
+        );
+        for (let k = 0; k < design.bays; k++) {
+          const x = center + (k / (design.bays - 1) - 0.5) * span;
+          add(design.metal, x, y + 1.77, front, 0.105, 2.32, 0.24, "brass");
+        }
+        add(design.metal, center, y + 2.96, front, span, 0.095, 0.48, "brass");
+      } else {
+        for (const k of [-1, 1])
+          add(
+            design.stone,
+            center + (k * span) / 2,
+            y + 1.69,
+            front,
+            0.27,
+            3.0,
+            0.32,
+            "stone",
+            "soft",
+          );
+        for (let k = 0; k < design.bays; k++)
+          add(
+            design.metal,
+            center,
+            y + 2.825 + k * 0.018,
+            front - side * k * 0.22,
+            span + 0.4,
+            0.085,
+            0.12,
+            "brass",
+          );
+      }
+      for (let k = 0; k < design.bays; k++)
+        add(
+          design.metal,
           out,
           y + 1.65,
-          side * (k * 0.247 - 2.6),
-          0.41,
-          3.08,
-          0.074,
+          side * (k * 0.34 - 2.6),
+          0.38,
+          3.02,
+          0.08,
           "brass",
           "box",
           -0.31,
@@ -246,7 +435,15 @@ function tower(surfaces: Surfaces, levels: number[]) {
         side * (depth / 2 - 1.7),
         rand() * 0.46 + 0.91,
       );
-      add("#ffcf94", 0, y + 2.99, side * 7.3, 20, 0.047, 0.07, "light");
+      // Cantilevered corner gardens and stepped planters on the side returns.
+      if (i % 3 === 1 || skyGarden) {
+        const u = offset + side * (width / 2 - 0.79);
+        const v = side * 3.6;
+        add("#937555", u, y + 0.44, v, 0.83, 0.51, 3.76, "brass", "soft");
+        border(u, y + 0.63, v, 4.14, 1.14, Math.PI / 2);
+        border(u + side * 0.28, y + 0.53, v + 0.68, 2.25, 0.87, Math.PI / 2);
+      }
+      add("#ffcf94", 0, y + 2.93, side * 7.3, 20, 0.057, 0.07, "light");
     }
     // Wrap the curved balcony edge in individual smoked glass panels.
     const curve = new T.CurvePath<T.Vector2>();
@@ -291,13 +488,13 @@ function tower(surfaces: Surfaces, levels: number[]) {
         yaw,
       );
       add(
-        "#52402e",
+        "#906c47",
         x,
         y + 1.26,
         z,
         a.distanceTo(b) + 0.02,
-        0.052,
-        0.06,
+        0.069,
+        0.084,
         "brass",
         "box",
         yaw,
@@ -324,13 +521,19 @@ function offsetLevel(group: T.Group, n: number, z: number) {
     mesh.frustumCulled = z === 0;
   }
 }
-export function Building({ surfaces }: { surfaces: Surfaces }) {
+export function Building({
+  surfaces,
+  forms,
+}: {
+  surfaces: Surfaces;
+  forms: Collection;
+}) {
   const { mode, floor, hover, set, visit } = useTour();
   const picked = mode === "extract" ? floor : 0;
   const movable = useRef<T.Group>(null);
   const main = useMemo(
-    () => tower(surfaces, assets.floor ? [] : floors),
-    [surfaces],
+    () => tower(surfaces, assets.floor ? [] : floors, forms),
+    [surfaces, forms],
   );
   useEffect(() => () => dispose(main), [main]);
   const last = useRef({ floor: 0, z: 0 });
@@ -355,7 +558,7 @@ export function Building({ surfaces }: { surfaces: Surfaces }) {
               key={n}
               url={assets.floor!}
               y={height(n)}
-              fallback={<FloorBackup surfaces={surfaces} n={n} />}
+              fallback={<FloorBackup surfaces={surfaces} n={n} forms={forms} />}
             />
           ))}
       <group ref={movable}>
@@ -363,20 +566,18 @@ export function Building({ surfaces }: { surfaces: Surfaces }) {
           <OptionalModel
             url={assets.floor!}
             y={height(picked)}
-            fallback={<FloorBackup surfaces={surfaces} n={picked} />}
+            fallback={
+              <FloorBackup surfaces={surfaces} n={picked} forms={forms} />
+            }
           />
         )}
       </group>
       {mode === "building" &&
-        selectable.map((n) => (
+        selectable.map(({ n, x, y, z, w, h, d }) => (
           <mesh
-            key={n}
+            key={y}
             visible={false}
-            position={[
-              outline(n).offset,
-              height(n) + (n === rooftopLevel ? 1.85 : 1.45),
-              0,
-            ]}
+            position={[x, y, z]}
             onPointerMove={(e) => {
               if (e.buttons) return;
               e.stopPropagation();
@@ -392,13 +593,7 @@ export function Building({ surfaces }: { surfaces: Surfaces }) {
               else visit("extract", n);
             }}
           >
-            <boxGeometry
-              args={[
-                outline(n).width - 0.7,
-                n === rooftopLevel ? 4.2 : 3.4,
-                outline(n).depth - 0.7,
-              ]}
-            />
+            <boxGeometry args={[w, h, d]} />
             <meshBasicMaterial
               transparent
               opacity={0}
@@ -411,8 +606,16 @@ export function Building({ surfaces }: { surfaces: Surfaces }) {
     </group>
   );
 }
-function FloorBackup({ surfaces, n }: { surfaces: Surfaces; n: number }) {
-  const obj = useMemo(() => tower(surfaces, [n]), [surfaces, n]);
+function FloorBackup({
+  surfaces,
+  n,
+  forms,
+}: {
+  surfaces: Surfaces;
+  n: number;
+  forms: Collection;
+}) {
+  const obj = useMemo(() => tower(surfaces, [n], forms), [surfaces, n, forms]);
   useEffect(() => () => dispose(obj), [obj]);
   return (
     <group>

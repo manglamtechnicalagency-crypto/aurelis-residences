@@ -1,32 +1,34 @@
 import type { Surfaces } from "./materials";
-import { useMemo, useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Html } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Plus } from "lucide-react";
 import * as T from "three";
 import { model, dispose } from "./model";
 import { assets, layout } from "@/data/property";
-import { useTour } from "@/stores/experience";
+import { useTour, registerVisitPreparation } from "@/stores/experience";
 import { OptionalModel, PanoramaViewer } from "./Optional";
 import { height } from "./Building";
 import { motionState } from "./motionState";
 import { architecture } from "./Architecture";
 import { palettes } from "@/data/residences";
 import type { Collection } from "./model";
+import { colorTarget } from "./InteriorPass";
 const brass = "#c08c53",
   black = "#252120";
-function apartment(
+function* apartmentSteps(
   n: number,
   inside: boolean,
   surfaces: Surfaces,
   forms: Collection,
 ) {
   const builder = model(surfaces, forms);
-  const { add, plant, finish, contact, place } = builder;
+  const { add, plant, finishSteps, contact, place } = builder;
   const home = layout(n);
   const { rooms, feature, roundTable, guest, pent } = home;
   const [wood, sage, linen, rug, ivory] = palettes[home.palette];
-  architecture(home, inside, builder);
+  architecture(home, inside, builder, n);
+  yield;
   const cushion = (
     x: number,
     y: number,
@@ -415,8 +417,10 @@ function apartment(
     books(x + 0.54, 0.527, -2.15);
     plant(x + 2.32, 0.025, -2, 1.18);
   }
+  yield;
   place(rooms[3], 6, 6, 0, -4);
   bed(0, true);
+  yield;
   place(rooms[6], 6, 6, 0, -4);
   if (guest === "bed") bed(0, false);
   else if (guest === "salon") lounge(0, -4);
@@ -481,6 +485,7 @@ function apartment(
     lamp(1.66, -4.41, 1.94);
     plant(-2.15, 0.025, -3.15, 1.26);
   }
+  yield;
   place(rooms[5], 3, 6, 1.5, -4);
   add("#827b71", 1.5, 1.48, -6.86, 2.8, 2.94, 0.15, "marble");
   for (let j = -9; j <= 9; j++)
@@ -489,6 +494,7 @@ function apartment(
   add("#77837e", 1.5, 1.94, -6.55, 1.22, 1.22, 0.055, "brass", "sphere");
   plant(0.48, 0.03, -3, 0.78);
   contact(1.55, 0.034, -5, 3.54, 4.09);
+  yield;
   place(rooms[4], 3, 6, -1.5, -4);
   add(wood, -1.47, 1.43, -6.869, 2.95, 2.86, 0.18, "walnut");
   for (let j = 0; j < 4; j++) {
@@ -537,6 +543,7 @@ function apartment(
     );
     add("#ffda98", -2.43, 0.225 + i * 0.53, -4, 0.044, 0.031, 4.85, "light");
   }
+  yield;
   place(rooms[5], 3, 6, 1.5, -4);
   add(ivory, 1.55, 0.39, -5, 2.43, 0.78, 2.95, "marble", "tub");
   add("#5b9394", 1.55, 0.705, -5, 2.09, 0.04, 2.61, "water", "cylinder");
@@ -556,8 +563,10 @@ function apartment(
     );
   add(wood, 2.55, 0.49, -2.3, 0.68, 0.98, 1.7, "walnut");
   add(ivory, 2.55, 1, -2.3, 0.63, 0.23, 0.98, "marble", "soft");
+  yield;
   place(rooms[0], 7.3, 7, 0, 2);
   lounge(0, 2);
+  yield;
   place(rooms[1], 5.8, 6, 0, 2);
   const dx = 0;
   contact(dx, 0.028, 2, 5.2, 4.13);
@@ -702,6 +711,7 @@ function apartment(
   }
   add(sage, dx, 1.212, 2, 0.271, 0.455, 0.271, "marble", "vase");
   const w = 5.5;
+  yield;
   place(rooms[2], 5.7, 6, w - 2.75, 2);
   contact(w - 3.1, 0.035, 1.8, 2.8, 5.4);
   if (feature === "screens" || pent) {
@@ -759,54 +769,329 @@ function apartment(
     add(brass, w - 4.16, 0.084, z, 0.522, 0.091, 0.522, "brass", "cylinder");
   }
   plant(w - 3, 1.21, 3, 0.48);
-  return finish();
+  return yield* finishSteps();
 }
-export function Dollhouse({
-  surfaces,
-  forms,
-}: {
-  surfaces: Surfaces;
-  forms: Collection;
-}) {
-  const { floor, mode, room, visit, low } = useTour();
+function incremental(create: () => Generator<void, T.Group, void>) {
+  let steps = create();
+  let value: T.Group | undefined;
+  return {
+    built: false,
+    compiled: false,
+    primed: new Set<string>(),
+    ready: false,
+    value: () => value,
+    step: () => {
+      if (!value) {
+        const result = steps.next();
+        if (result.done) value = result.value;
+      }
+      return value;
+    },
+    dispose: () => {
+      if (value) dispose(value);
+      else steps.return(new T.Group());
+      value = undefined;
+      steps = create();
+    },
+  };
+}
+type Entry = ReturnType<typeof incremental>;
+function key(floor: number, inside: boolean) {
+  return floor + (inside ? ":room" : ":plan");
+}
+
+// The cache lives for the whole WebGL world. A route request prepares the
+// next model in small animation-frame slices, while the previous room/floor
+// remains visible. Bounded entries retain both modes for recent floors.
+export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
   const get = useThree((s) => s.get);
+  const cache = useMemo(
+    () => ({ surfaces, forms, entries: new Map<string, Entry>() }),
+    [surfaces, forms],
+  ).entries;
+  // Buffer/VAO preparation during *real* scene frames. An InstancedMesh
+  // with count===0 is visited by the renderer (attributes and bindings are
+  // uploaded), but Three returns before submitting any instanced draw.
+  // Never show incomplete room geometry or introduce another render target.
+  type PrimeJob = { item: Entry; finish: () => void };
+  const prime = useRef<PrimeJob | null>(null);
+  const restore = useRef<(() => void) | null>(null);
+  useFrame(({ scene, invalidate }, dt) => {
+    const job = prime.current;
+    if (!job) return;
+    const obj = job.item.value();
+    if (!obj || obj.parent) {
+      prime.current = null;
+      job.finish();
+      return;
+    }
+    const todo = obj.children.filter(
+      (child): child is T.InstancedMesh =>
+        child instanceof T.InstancedMesh && !job.item.primed.has(child.uuid),
+    );
+    if (!todo.length) {
+      prime.current = null;
+      job.finish();
+      return;
+    }
+    // Larger buffers first; use up to three small uploads when the real
+    // extraction animation has headroom. One batch on slower frames.
+    const weight = (mesh: T.InstancedMesh) =>
+      mesh.instanceMatrix.array.byteLength +
+      (mesh.geometry.attributes.position?.array.byteLength ?? 0);
+    todo.sort((a, b) => weight(b) - weight(a));
+    const picked = new Set(todo.slice(0, dt < 0.025 ? 3 : dt < 0.04 ? 2 : 1));
+    const previous = obj.children.map((child) => {
+      const selected = child instanceof T.InstancedMesh && picked.has(child);
+      const old = {
+        child,
+        visible: child.visible,
+        cast: child.castShadow,
+        culled: child.frustumCulled,
+        count: selected ? child.count : 0,
+        selected,
+      };
+      child.visible = selected;
+      if (selected) {
+        child.count = 0;
+        child.castShadow = false;
+        child.frustumCulled = false;
+      }
+      return old;
+    });
+    scene.add(obj);
+    restore.current = () => {
+      scene.remove(obj);
+      previous.forEach(({ child, visible, cast, culled, count, selected }) => {
+        child.visible = visible;
+        child.castShadow = cast;
+        child.frustumCulled = culled;
+        if (selected && child instanceof T.InstancedMesh) {
+          child.count = count;
+          job.item.primed.add(child.uuid);
+        }
+      });
+      if (prime.current === job && todo.length <= picked.size) {
+        prime.current = null;
+        job.finish();
+      }
+    };
+    invalidate();
+  }, 0.75);
+  useFrame(() => {
+    const done = restore.current;
+    restore.current = null;
+    done?.();
+  }, 3);
+  useLayoutEffect(() => {
+    let serial = 0,
+      frame = 0,
+      idle = 0,
+      pending = false,
+      firstPrimeDone = false;
+    const warmed = new Map<string, Promise<unknown>>();
+    function cancel() {
+      serial++;
+      cancelAnimationFrame(frame);
+      window.clearTimeout(idle);
+      pending = false;
+      prime.current = null;
+    }
+    function obtain(floor: number, inside: boolean) {
+      const id = key(floor, inside);
+      const item =
+        cache.get(id) ??
+        incremental(() => apartmentSteps(floor, inside, surfaces, forms));
+      cache.delete(id);
+      cache.set(id, item);
+      const active = useTour.getState().floor;
+      for (const [name, old] of cache) {
+        if (cache.size <= 6) break;
+        if (
+          name === id ||
+          name === key(active, false) ||
+          name === key(active, true)
+        )
+          continue;
+        old.dispose();
+        cache.delete(name);
+      }
+      return item;
+    }
+    function stage(floor: number, inside: boolean, commit?: () => void) {
+      cancel();
+      const item = obtain(floor, inside);
+      if (item.ready) {
+        commit?.();
+        return;
+      }
+      const token = serial;
+      pending = !!commit;
+      let queue: T.Object3D[] | undefined;
+      const programs = new Set<Promise<unknown>>();
+      const finish = () => {
+        if (token !== serial) return;
+        item.ready = true;
+        pending = false;
+        commit?.();
+      };
+      const afterCompile = () => {
+        if (token !== serial) return;
+        item.compiled = true;
+        const s = useTour.getState();
+        // Only the initial cold building→plan route needs this longer
+        // warming sequence. Other floor/room navigation keeps its fast path.
+        if (!inside && !s.low && !firstPrimeDone && s.mode === "extract") {
+          prime.current = {
+            item,
+            finish: () => {
+              if (token !== serial) return;
+              firstPrimeDone = true;
+              finish();
+            },
+          };
+          get().invalidate();
+        } else finish();
+      };
+      if (item.compiled) {
+        afterCompile();
+        return;
+      }
+      const advance = () => {
+        if (token !== serial) return;
+        const { gl, scene, camera, invalidate } = get();
+        if (gl.getContext().isContextLost()) return;
+        const end = performance.now() + 2.7;
+        do {
+          if (item.built) break;
+          const obj = item.step();
+          if (obj) {
+            item.built = true;
+            queue = obj.children.slice();
+          }
+        } while (performance.now() < end);
+        if (item.built) {
+          queue ??= item.value()!.children.slice();
+          while (queue.length && performance.now() < end) {
+            const child = queue.shift()!;
+            if (!(child instanceof T.Mesh) || Array.isArray(child.material))
+              continue;
+            const material = child.material;
+            const target = useTour.getState().low ? null : colorTarget;
+            const variant = material.uuid + (target ? ":hdr" : ":forward");
+            let program = warmed.get(variant);
+            if (!program && gl.extensions.has("KHR_parallel_shader_compile")) {
+              const previous = gl.getRenderTarget();
+              try {
+                gl.setRenderTarget(target);
+                program = gl
+                  .compileAsync(child, camera, scene)
+                  .catch(() => undefined);
+                warmed.set(variant, program);
+              } catch {
+                // A driver may reject precompilation. Rendering still has
+                // the normal guarded fallback rather than a stuck route.
+              } finally {
+                gl.setRenderTarget(previous);
+              }
+            }
+            if (program) programs.add(program);
+          }
+          if (!queue.length) {
+            // Await shader readiness without blocking a frame or the previous
+            // view. No new GPU target and no fake/loading image is needed.
+            void Promise.all(programs).then(afterCompile);
+            return;
+          }
+        }
+        if (motionState.moving || commit) invalidate();
+        frame = requestAnimationFrame(advance);
+      };
+      frame = requestAnimationFrame(advance);
+    }
+    function prefetch() {
+      window.clearTimeout(idle);
+      const s = useTour.getState();
+      if (s.low || s.mode !== "plan" || pending) return;
+      idle = window.setTimeout(() => {
+        const latest = useTour.getState();
+        if (!pending && latest.mode === "plan" && latest.floor === s.floor)
+          stage(s.floor, true);
+      }, 1050);
+    }
+    const deregister = registerVisitPreparation((mode, n, commit) => {
+      const current = useTour.getState();
+      const targetFloor =
+        mode === "extract" || (mode === "plan" && n) ? n : current.floor;
+      if (
+        mode === "extract" &&
+        current.mode !== "plan" &&
+        current.mode !== "room"
+      ) {
+        cancel();
+        commit();
+        stage(targetFloor, false);
+      } else if (mode === "plan" || mode === "extract" || mode === "room") {
+        const inside = mode === "room";
+        if (cache.get(key(targetFloor, inside))?.ready) {
+          cancel();
+          commit();
+          return;
+        }
+        useTour.getState().set({
+          preparing: inside
+            ? "Preparing the interior…"
+            : "Preparing level " + targetFloor + "…",
+          panel: null,
+          playing: false,
+        });
+        get().invalidate();
+        stage(targetFloor, inside, commit);
+      } else {
+        cancel();
+        commit();
+      }
+    });
+    const unsubscribe = useTour.subscribe((s, old) => {
+      if (s.revision !== old.revision && s.mode === "plan") prefetch();
+    });
+    const initial = useTour.getState();
+    if (initial.mode === "plan" || initial.mode === "room")
+      stage(initial.floor, initial.mode === "room", () => {
+        useTour.getState().set({ preparing: "" });
+        get().invalidate();
+      });
+    return () => {
+      deregister();
+      unsubscribe();
+      cancel();
+      restore.current?.();
+      restore.current = null;
+      cache.forEach((item) => item.dispose());
+      cache.clear();
+    };
+  }, [cache, get, surfaces, forms]);
+  return cache;
+}
+export function Dollhouse({ models }: { models: Map<string, Entry> }) {
+  const { floor, mode, room, visit } = useTour();
   const inside = mode === "room";
   const plan = layout(floor);
   const [focus, setFocus] = useState(-1);
   const ref = useRef<T.Group>(null);
-  const obj = useMemo(
-    () => apartment(floor, inside, surfaces, forms),
-    [floor, inside, surfaces, forms],
-  );
-  useEffect(() => () => dispose(obj), [obj]);
+  const glb = assets.plans[plan.type];
+  useEffect(() => {
+    motionState.focus = focus;
+    return () => {
+      motionState.focus = -1;
+    };
+  }, [focus]);
   useFrame(() => {
     if (ref.current) ref.current.position.z = motionState.slide;
   });
-  const glb = assets.plans[plan.type];
-  // Prepare the floor during its approach. Compile for the indoor render
-  // target and spot light count before this object joins the visible scene.
-  useEffect(() => {
-    if (mode !== "extract" || glb || low) return;
-    const { gl, camera, scene } = get();
-    if (
-      !gl.extensions.has("KHR_parallel_shader_compile") ||
-      !gl.extensions.has("EXT_color_buffer_float")
-    )
-      return;
-    const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType });
-    const previous = gl.getRenderTarget();
-    const focusLight = new T.PointLight();
-    obj.add(focusLight);
-    try {
-      gl.setRenderTarget(target);
-      void gl.compileAsync(obj, camera, scene);
-    } finally {
-      obj.remove(focusLight);
-      gl.setRenderTarget(previous);
-      target.dispose();
-    }
-  }, [get, glb, mode, obj, low]);
   if (mode === "extract") return null;
+  const obj = models.get(key(floor, inside))?.value();
+  if (!obj) return null;
   const furniture = <primitive object={obj} />;
   return (
     <group ref={ref} position-y={height(floor) + 0.26} position-z={36}>
@@ -815,18 +1100,6 @@ export function Dollhouse({
       >
         {glb ? <OptionalModel url={glb} fallback={furniture} /> : furniture}
       </PanoramaViewer>
-      {mode === "plan" && (
-        <pointLight
-          position={[
-            plan.rooms[focus]?.x ?? 0,
-            1.33,
-            plan.rooms[focus]?.z ?? 0,
-          ]}
-          intensity={focus >= 0 ? 11 : 0}
-          color="#ffd18d"
-          distance={4}
-        />
-      )}
       {mode === "plan" &&
         plan.rooms.map((r, i) => (
           <group key={i} position={[r.x, 1.33, r.z]}>

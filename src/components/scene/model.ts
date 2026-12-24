@@ -1,4 +1,4 @@
-import { materialFor, type Surfaces } from "./materials";
+import { sharedMaterialFor, type Surfaces } from "./materials";
 import type { Room } from "@/data/residences";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -28,6 +28,7 @@ type Shape =
   | "cylinder"
   | "slab"
   | "pane"
+  | "frond"
   | "leaf"
   | "pillow"
   | "vase"
@@ -37,10 +38,25 @@ type Shape =
   | "curtain"
   | "throw";
 export type Collection = Record<string, T.Object3D>;
+// Shape contours never change per batch; only instance matrices and per-instance
+// attributes do. Reuse immutable CPU prototypes, cloning buffer geometry so each
+// mesh still owns its attributes and can be safely disposed when leaving a floor.
+const templates = new Map<Shape, T.BufferGeometry>();
 function geometry(shape: Shape, kit?: Collection) {
-  const template = kit?.[shape];
-  if (template instanceof T.Mesh)
-    return (template.geometry as T.BufferGeometry).clone();
+  const asset = kit?.[shape];
+  if (asset instanceof T.Mesh) {
+    if (!asset.geometry.boundingSphere) asset.geometry.computeBoundingSphere();
+    return (asset.geometry as T.BufferGeometry).clone();
+  }
+  let source = templates.get(shape);
+  if (!source) {
+    source = makeGeometry(shape);
+    source.computeBoundingSphere();
+    templates.set(shape, source);
+  }
+  return source.clone();
+}
+function makeGeometry(shape: Shape) {
   switch (shape) {
     case "pillow": {
       const g = new RoundedBoxGeometry(1, 1, 1, 2, 0.23);
@@ -149,6 +165,34 @@ function geometry(shape: Shape, kit?: Collection) {
       return new RoundedBoxGeometry(1, 1, 1, 1, 0.12);
     case "sphere":
       return new T.SphereGeometry(0.5, 16, 10);
+    case "frond": {
+      // A bowed date-palm frond, with a raised midrib and split pinnae.
+      const vertices: number[] = [];
+      for (const side of [-1, 1]) {
+        const point = (t: number, edge: number) => {
+          const width = edge * Math.sin(Math.PI * t) ** 0.62;
+          vertices.push(
+            t + width * 0.104,
+            0.36 * Math.sin(Math.PI * t) - 0.23 * t * t - 0.107 * width,
+            side * width * 0.145,
+          );
+        };
+        for (let k = 0; k < 18; k++) {
+          const t = k / 18,
+            u = (k + 1) / 18;
+          point(t, 0);
+          point(t, 1);
+          point(u, 0);
+          point(u, 0);
+          point(t, 1);
+          point(u - 0.014, 1);
+        }
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+      g.computeVertexNormals();
+      return g;
+    }
     case "leaf": {
       const g = new T.PlaneGeometry(1, 1, 6, 3);
       const p = g.attributes.position;
@@ -231,6 +275,11 @@ export function model(maps: Surfaces, kit?: Collection) {
       ranges: Map<number, [number, number]>;
     }
   >();
+  const cachedColors = new Map<string, T.Color>();
+  const translation = new T.Vector3(),
+    rotation = new T.Quaternion(),
+    angles = new T.Euler(),
+    dimensions = new T.Vector3();
   let seed = 29;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   function add(
@@ -276,12 +325,17 @@ export function model(maps: Surfaces, kit?: Collection) {
       if (r) r[1]++;
       else b.ranges.set(level, [b.colors.length, 1]);
     }
-    b.colors.push(new T.Color(color));
+    let tint = cachedColors.get(color);
+    if (!tint) {
+      tint = new T.Color(color);
+      cachedColors.set(color, tint);
+    }
+    b.colors.push(tint);
     b.matrices.push(
       new T.Matrix4().compose(
-        new T.Vector3(x, y, z),
-        new T.Quaternion().setFromEuler(new T.Euler(pitch, yaw, roll, "YXZ")),
-        new T.Vector3(w, h, d),
+        translation.set(x, y, z),
+        rotation.setFromEuler(angles.set(pitch, yaw, roll, "YXZ")),
+        dimensions.set(w, h, d),
       ),
     );
   }
@@ -368,66 +422,76 @@ export function model(maps: Surfaces, kit?: Collection) {
         (i - 1) * 0.26,
       );
   }
-  function finish() {
-    for (const {
-      shape,
-      finish: f,
-      matrices,
-      colors,
-      ranges,
-    } of batches.values()) {
-      const material = materialFor(f, maps);
-      if (
-        shape === "curtain" ||
-        shape === "throw" ||
-        shape === "shade" ||
-        shape === "tub" ||
-        shape === "vase"
-      )
-        material.side = T.DoubleSide;
-      const m = new T.InstancedMesh(
-        geometry(shape, kit),
-        material,
-        matrices.length,
-      );
-      matrices.forEach((matrix, i) => {
-        m.setMatrixAt(i, matrix);
-        m.setColorAt(i, colors[i]);
-      });
-      // Keep UV offsets and window variation attached to the original level
-      // while the translation column moves during extraction.
-      if (
-        [
-          "stone",
-          "walnut",
-          "oak",
-          "cloth",
-          "marble",
+  function* finishSteps(): Generator<void, T.Group, void> {
+    let complete = false;
+    try {
+      for (const {
+        shape,
+        finish: f,
+        matrices,
+        colors,
+        ranges,
+      } of batches.values()) {
+        const material = sharedMaterialFor(
+          f,
+          maps,
+          ["curtain", "throw", "shade", "tub", "vase", "frond"].includes(shape),
+        );
+        const m = new T.InstancedMesh(
+          geometry(shape, kit),
+          material,
+          matrices.length,
+        );
+        matrices.forEach((matrix, i) => {
+          m.setMatrixAt(i, matrix);
+          m.setColorAt(i, colors[i]);
+        });
+        // Keep UV offsets and window variation attached to the original level
+        // while the translation column moves during extraction.
+        if (
+          [
+            "stone",
+            "walnut",
+            "oak",
+            "cloth",
+            "marble",
+            "rail",
+            "window",
+          ].includes(f)
+        ) {
+          const originZ = Float32Array.from(
+            matrices,
+            (matrix) => matrix.elements[14],
+          );
+          m.geometry.setAttribute(
+            "originZ",
+            new T.InstancedBufferAttribute(originZ, 1),
+          );
+        }
+        if (ranges.size) {
+          m.userData.ranges = ranges;
+          m.userData.base = m.instanceMatrix.array.slice();
+          m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        }
+        m.receiveShadow = true;
+        m.castShadow = ![
+          "light",
           "rail",
           "window",
-        ].includes(f)
-      ) {
-        const originZ = Float32Array.from(
-          matrices,
-          (matrix) => matrix.elements[14],
-        );
-        m.geometry.setAttribute(
-          "originZ",
-          new T.InstancedBufferAttribute(originZ, 1),
-        );
+          "leaves",
+          "contact",
+        ].includes(f);
+        // Avoid the first camera render computing every instance bound.
+        m.computeBoundingSphere();
+        group.add(m);
+        yield;
       }
-      if (ranges.size) {
-        m.userData.ranges = ranges;
-        m.userData.base = m.instanceMatrix.array.slice();
-        m.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      }
-      m.receiveShadow = true;
-      m.castShadow = !["light", "rail", "window", "leaves", "contact"].includes(
-        f,
-      );
-      group.add(m);
+      complete = true;
+      return group;
+    } finally {
+      // Cancelling a partial floor releases even not-yet-uploaded objects.
+      if (!complete) dispose(group);
     }
-    return group;
   }
   function contact(x: number, y: number, z: number, w: number, d: number) {
     add(
@@ -445,7 +509,23 @@ export function model(maps: Surfaces, kit?: Collection) {
       -Math.PI / 2,
     );
   }
-  return { beginLevel, add, plant, border, finish, rand, contact, place };
+  function finish() {
+    const build = finishSteps();
+    let step = build.next();
+    while (!step.done) step = build.next();
+    return step.value;
+  }
+  return {
+    beginLevel,
+    add,
+    plant,
+    border,
+    finish,
+    finishSteps,
+    rand,
+    contact,
+    place,
+  };
 }
 export function dispose(group: T.Group) {
   group.traverse((obj) => {
@@ -453,8 +533,10 @@ export function dispose(group: T.Group) {
       obj.dispose();
       obj.geometry.dispose();
       const mat = obj.material as T.MeshStandardMaterial;
-      if (mat.map instanceof T.CanvasTexture) mat.map.dispose();
-      mat.dispose();
+      if (!mat.userData.worldShared) {
+        if (mat.map instanceof T.CanvasTexture) mat.map.dispose();
+        mat.dispose();
+      }
     }
   });
 }

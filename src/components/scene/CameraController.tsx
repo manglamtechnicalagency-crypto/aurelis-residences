@@ -4,6 +4,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from "three";
 import gsap from "gsap";
 import { useTour } from "@/stores/experience";
 import { layout } from "@/data/property";
+import { neighbours } from "./district";
 import { height } from "./Building";
 import { motionState as m } from "./motionState";
 
@@ -103,11 +104,26 @@ export function CameraController() {
               ? pose(0, 41, 0, 58, 0.27, 0.035)
               : pose(
                   0,
-                  mobile ? 35 : 46,
+                  mobile
+                    ? MathUtils.clamp(24 - (844 - size.height) * 0.036, 14, 25)
+                    : compact
+                      ? 30
+                      : 38.6,
                   0,
-                  Math.max(mobile ? 164 : 132, 64 / aspect),
-                  0.59,
-                  0.028,
+                  Math.max(
+                    mobile
+                      ? MathUtils.clamp(
+                          226 + (844 - size.height) * 0.26,
+                          201,
+                          300,
+                        )
+                      : compact
+                        ? 193
+                        : 160,
+                    72 / aspect,
+                  ),
+                  0.54,
+                  mobile ? 0.142 : 0.103,
                 );
     if (mode === "amenity" && mobile) target.f += 16;
     destination.current = target;
@@ -189,7 +205,7 @@ export function CameraController() {
             : mode === "plan"
               ? 0.79
               : 0.94,
-        ease: mode === "room" || was === "room" ? "power2.out" : "sine.inOut",
+        ease: mode === "room" || was === "room" ? "power2.inOut" : "sine.inOut",
       });
     }
     if (reduce) t.progress(1);
@@ -240,7 +256,7 @@ export function CameraController() {
         g.r = clamp(
           g.r * s,
           mode === "building" ? 26 : mode === "plan" ? 11 : 2,
-          mode === "plan" ? 135 : 215,
+          mode === "plan" ? 135 : Math.max(destination.current.r * 1.15, 255),
         );
     }
     function wheel(ev: WheelEvent) {
@@ -293,6 +309,7 @@ export function CameraController() {
     el.addEventListener("pointermove", move);
     el.addEventListener("lostpointercapture", up);
     el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
     function buttons(e: Event) {
       magnify((e as CustomEvent<number>).detail);
     }
@@ -302,6 +319,7 @@ export function CameraController() {
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
       el.removeEventListener("lostpointercapture", up);
       window.removeEventListener("tourzoom", buttons);
     };
@@ -311,6 +329,7 @@ export function CameraController() {
     const c = current.current;
     // Advance the paused GSAP timeline on the WebGL clock. A delayed idle
     // frame or a tab becoming visible again cannot skip the whole move.
+    let animating = moving.current;
     if (moving.current && tween.current) {
       const t = tween.current;
       t.time(t.time() + (firstFrame.current ? 1 / 60 : Math.min(0.085, dt)));
@@ -354,23 +373,50 @@ export function CameraController() {
           : MathUtils.damp(
               c[key],
               goalValue,
-              key === "a" || key === "e" ? 16 : 12,
+              key === "a" || key === "e" ? 13 : 10,
               Math.min(0.045, dt),
             );
-        if (Math.abs(c[key] - goalValue) > 0.00005) invalidate();
-        else c[key] = goalValue;
+        if (Math.abs(c[key] - goalValue) > 0.00005) {
+          animating = true;
+          invalidate();
+        } else c[key] = goalValue;
       }
     }
+    m.moving = animating;
     m.slide = c.slide;
     m.studio = c.studio;
     m.heading = c.a;
-    m.pitch = c.e;
+    // Rise above foreground roofs during orbit. Keep the user's pitch so
+    // it returns smoothly when the line of sight clears the neighbours.
+    let pitch = c.e;
+    if (mode === "building" || mode === "extract") {
+      for (const site of neighbours) {
+        const diff = Math.abs(shortest(c.a - Math.atan2(site.x, site.z)));
+        const weight =
+          (1 - MathUtils.smoothstep(diff, 0.29, 1.16)) *
+          MathUtils.smoothstep(c.r, 36, 56);
+        const roofAngle = Math.atan2(
+          10 + site.floors * 3.38,
+          Math.hypot(site.x, site.z) - 21,
+        );
+        pitch = Math.max(pitch, MathUtils.lerp(c.e, roofAngle, weight));
+      }
+    }
+    m.pitch = pitch;
     cam.position.set(
-      c.x + c.r * Math.sin(c.a) * Math.cos(c.e),
-      c.y + c.r * Math.sin(c.e),
-      c.z + c.r * Math.cos(c.a) * Math.cos(c.e),
+      c.x + c.r * Math.sin(c.a) * Math.cos(pitch),
+      c.y + c.r * Math.sin(pitch),
+      c.z + c.r * Math.cos(c.a) * Math.cos(pitch),
     );
     cam.lookAt(c.x, c.y, c.z);
+    // Give the cutaway enough depth precision to separate thin inlays
+    // and stone finishes from the floor below at the widest plan zoom.
+    cam.near =
+      mode === "plan"
+        ? 0.65
+        : mode === "building" || mode === "extract"
+          ? 0.25
+          : 0.04;
     cam.fov = c.f;
     const landscape = size.height <= 530 && aspect > 1;
     if ((aspect < 0.85 || landscape) && mode === "plan")

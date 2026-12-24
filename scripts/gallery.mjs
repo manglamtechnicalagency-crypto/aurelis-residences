@@ -3,12 +3,13 @@
 import { chromium, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import sharp from "sharp";
+import { residences } from "../src/data/residences.ts";
 
 const selected = process.argv.slice(2).map(Number);
 const levels = selected.length
   ? selected
   : Array.from({ length: 20 }, (_, i) => i + 1);
-const folder = "public/images/floors";
+const folder = process.env.GALLERY_DIR || "public/images/floors";
 await mkdir(folder, { recursive: true });
 const browser = await chromium.launch({
   channel: "chromium",
@@ -34,21 +35,33 @@ try {
     content: "main > :not(.scene),.spot {opacity:0!important}",
   });
   const capture = async (name) => {
-    await page.evaluate(
-      () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => requestAnimationFrame(resolve)),
-          ),
-        ),
-    );
+    // The renderer returns to full resolution after three quiet frames.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+    });
     if (errors.length) throw new Error(errors.join("\n"));
     await expect(main).toHaveAttribute("data-ready", "true");
     const pixels = await page.screenshot({ type: "png" });
-    await sharp(pixels)
-      .webp({ quality: 80 })
-      .toFile(folder + "/" + name + ".webp");
+    const file =
+      name === "tower" && !process.env.GALLERY_DIR
+        ? "public/images/building.webp"
+        : folder + "/" + name + ".webp";
+    await sharp(pixels).webp({ quality: 80 }).toFile(file);
   };
+  if (levels.includes(1)) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await button("Building").click();
+    await expect(main).toHaveAttribute("data-mode", "building");
+    await capture("tower");
+    await page.setViewportSize({ width: 960, height: 660 });
+    await button("Explore floors").click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", {
+        name: new RegExp("^" + String(levels[0]).padStart(2, "0") + " "),
+      })
+      .click();
+  }
   for (const [i, level] of levels.entries()) {
     if (i) {
       await button("Floor " + levels[i - 1]).click();
@@ -67,9 +80,13 @@ try {
     await expect(main).toHaveAttribute("data-mode", "room");
     for (let r = 0; r < 8; r++) {
       if (r) await button("Next").click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+        residences[level - 1].rooms[r].name,
+      );
       await capture(level + "-" + r);
     }
     await button("Floor plan").click();
+    await expect(main).toHaveAttribute("data-mode", "plan");
     console.log("Rendered floor " + level + " and all eight rooms");
   }
 } finally {

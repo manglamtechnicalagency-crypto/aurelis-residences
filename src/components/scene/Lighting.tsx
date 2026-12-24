@@ -35,6 +35,8 @@ export function Lighting({ map }: { map: T.Texture }) {
     amb = useRef<T.HemisphereLight>(null),
     bulb = useRef<T.PointLight>(null);
   const t = useRef(3);
+  const shadowDirty = useRef(true);
+  const baked = useRef(false);
   const previous = useRef({
     mode: "",
     floor: -1,
@@ -54,6 +56,7 @@ export function Lighting({ map }: { map: T.Texture }) {
       pitch: { value: 0 },
       blend: { value: 0 },
       night: { value: 0 },
+      coast: { value: 0 },
     }),
     [map],
   );
@@ -86,7 +89,7 @@ export function Lighting({ map }: { map: T.Texture }) {
       Math.abs(cached.time - v) > 0.001;
     gl.shadowMap.autoUpdate = false;
     if (change) {
-      gl.shadowMap.needsUpdate = true;
+      shadowDirty.current = true;
       Object.assign(cached, { mode, floor, room, low, amenity, time: v });
     }
     const u = skyRef.current!.uniforms;
@@ -96,10 +99,49 @@ export function Lighting({ map }: { map: T.Texture }) {
     u.pitch.value =
       (m.pitch - 0.028) * 0.3 + (mode === "room" ? 0.066 + floor * 0.004 : 0);
     u.blend.value = m.studio;
+    u.coast.value = interior ? 0 : 1;
     u.night.value = Math.max(0, v - 4) / 2;
-    if (!change) return;
     const dir = light.current!,
       ambient = amb.current!;
+    if (shadowDirty.current && !low) {
+      // Preserve the shadow sampler/program and map throughout transitions.
+      // Update it once the new camera/lighting pose settles, not on every
+      // movement of the extracted floor or the time slider.
+      if (
+        !baked.current ||
+        (!m.moving &&
+          !useTour.getState().preparing &&
+          Math.abs(time - v) < 0.015)
+      ) {
+        gl.shadowMap.needsUpdate = true;
+        shadowDirty.current = false;
+        baked.current = true;
+        dir.shadow.intensity = 1;
+      } else {
+        dir.shadow.intensity = 0;
+        invalidate();
+      }
+    } else dir.shadow.intensity = 1;
+    // Two point lights stay mounted, even with zero intensity. This avoids
+    // recompiling all materials on a mode change or on room selection.
+    if (practical.current) {
+      const index = mode === "plan" ? m.focus : room;
+      const spot = layout(floor).rooms[index];
+      practical.current.position.set(
+        spot?.x ?? 0,
+        height(floor) + (mode === "plan" ? 1.59 : 2.79),
+        36 + (spot?.z ?? 0),
+      );
+      practical.current.color.set(mode === "plan" ? "#ffd18d" : "#ffce99");
+      practical.current.distance = mode === "plan" ? 4 : 6;
+      practical.current.intensity =
+        mode === "room"
+          ? (room === 7 ? 2 : 8) + night * 13
+          : mode === "plan" && index >= 0
+            ? 11
+            : 0;
+    }
+    if (!change) return;
     dir.color.copy(colors[i]).lerp(colors[j], f);
     dir.intensity = T.MathUtils.lerp(sun[i], sun[j], f);
     const angle = (v - 2.1) * (interior ? 0.64 : 1.12);
@@ -136,38 +178,38 @@ export function Lighting({ map }: { map: T.Texture }) {
       interior ? height(floor) + 3 : 3.4,
       interior ? 37 : 5,
     );
-    if (practical.current) {
-      const { x, z } = layout(floor).rooms[room];
-      practical.current.position.set(x, height(floor) + 2.79, 36 + z);
-      practical.current.intensity =
-        mode === "room" ? (room === 7 ? 2 : 8) + night * 13 : 0;
-    }
+    const shadowCamera = dir.shadow.camera;
+    const range = interior ? 17 : mode === "amenity" ? 34 : 84;
+    Object.assign(shadowCamera, {
+      left: -range,
+      right: range,
+      top: range,
+      bottom: -range,
+      near: 1,
+      far: 255,
+    });
+    shadowCamera.updateProjectionMatrix();
     scene.traverseVisible((o) => {
       if (o instanceof T.InstancedMesh) {
         const mat = o.material as T.MeshStandardMaterial;
         if (mat.name === "light") mat.emissiveIntensity = 0.45 + night * 3.5;
-        if (mat.name === "window") mat.emissiveIntensity = 0.09 + night * 0.97;
+        if (mat.name === "window") mat.emissiveIntensity = 0.07 + night * 1.86;
       }
     });
   });
-  const range = interior ? 17 : mode === "amenity" ? 34 : 55;
   return (
     <>
       <LightingMap />
       <hemisphereLight ref={amb} groundColor="#c9ad97" />
       <directionalLight
-        key={String(low) + range}
         ref={light}
         castShadow={!low}
-        shadow-mapSize={[interior ? 1024 : 2048, interior ? 1024 : 2048]}
-        shadow-camera-args={[-range, range, range, -range, 1, 210]}
+        shadow-mapSize={[1536, 1536]}
         shadow-normalBias={interior ? 0.012 : 0.041}
         shadow-radius={interior ? 4 : 2}
         shadow-bias={-0.00012}
       />
-      {mode === "room" && (
-        <pointLight ref={practical} color="#ffce99" distance={6} />
-      )}
+      <pointLight ref={practical} intensity={0} color="#ffce99" distance={6} />
       <pointLight ref={bulb} color="#ffbb76" distance={16} />
       <mesh frustumCulled={false} renderOrder={-1000}>
         <planeGeometry args={[2, 2]} />
@@ -176,16 +218,57 @@ export function Lighting({ map }: { map: T.Texture }) {
           uniforms={uniforms}
           depthWrite={false}
           depthTest={false}
-          vertexShader={`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,1.,1.);}`}
+          vertexShader={`varying vec2 v;
+ varying vec3 ray;
+ void main(){
+   v=uv;
+   ray=transpose(mat3(viewMatrix))*vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.);
+   gl_Position=vec4(position.xy,1.,1.);
+ }`}
           fragmentShader={`
- varying vec2 v;uniform sampler2D picture;uniform vec3 tint;uniform float aspect,shift,pitch,blend,night;
+ varying vec2 v;varying vec3 ray;
+ uniform sampler2D picture;uniform vec3 tint;uniform float aspect,shift,pitch,blend,night,coast;
+ float hash(vec2 p){
+   vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
+   q+=dot(q,q.yzx+33.33);
+   return fract((q.x+q.y)*q.z);
+ }
+ float noise(vec2 p){
+   vec2 i=floor(p),t=fract(p);
+   t=t*t*(3.-2.*t);
+   return mix(mix(hash(i),hash(i+vec2(1,0)),t.x),mix(hash(i+vec2(0,1)),hash(i+1.),t.x),t.y);
+ }
  void main(){
  vec2 p=vec2((v.x-.5)*min(.99,aspect*.5)+.5+shift,v.y*.98+.01-pitch);
  p.x=1.-abs(mod(p.x,2.)-1.);
+ vec3 view=normalize(ray);
+ // Project the harbour below the skyline onto the same sea level as
+ // the pontoons. Use world coordinates so ripples stay put during orbit.
+ if(coast>.5){
+   p.x=.5+.18*sin(shift*3.141593+.05)+(v.x-.5)*min(.64,aspect*.49);
+   p.y=.46+1.36*ray.y;
+ }
  vec3 c=texture2D(picture,p).rgb;
+ if(coast>.5 && ray.y<-.11){
+   vec2 point=cameraPosition.xz-ray.xz*(cameraPosition.y+2.15)/ray.y;
+   vec2 st=point*vec2(.58,2.8);
+   float farWater=1.-smoothstep(.115,.29,-ray.y);
+   float ripple=noise(st)*.39+noise(st*.51)*.32+noise(st*.14)*.29;
+   ripple=mix(ripple,.5,.72*farWater);
+   float depth=clamp(-view.y,0.,1.);
+   float glint=pow(1.-depth,4.);
+   vec3 echo=texture2D(picture,vec2(p.x+.011*(ripple-.5),.31+max(0.,depth-.11)*.79+.087*(ripple-.5))).rgb;
+   float swell=noise(point*.021);
+   vec3 sea=mix(vec3(.009,.059,.083),vec3(.034,.17,.206),swell);
+   sea=mix(sea,echo,glint*.81+.073);
+   sea*=.76+.5*ripple;
+   sea+=vec3(1.,.84,.58)*pow(ripple,10.)*(.23+glint);
+   c=mix(c,sea,smoothstep(.11,.142,-ray.y));
+ }
  c=mix(c,vec3(dot(c,vec3(.28,.6,.12))),night*.84)*tint;
- float lights=step(.989,fract(sin(dot(floor(p*vec2(880.,460.)),vec2(47.3,74.2)))*855.3));
- c+=night*lights*vec3(.75,.38,.1)*step(p.y,.29);
+ float lights=step(.965,hash(floor(p*vec2(1150.,610.))));
+ float windows=1.-smoothstep(.10,.32,dot(c,vec3(.28,.6,.12)));
+ c+=night*lights*windows*vec3(.53,.25,.084)*step(p.y,.32)*smoothstep(.285,.3,p.y);
  vec3 studio=mix(vec3(.036,.039,.044),vec3(.19,.166,.14),1.-smoothstep(0.,.83,distance(v,vec2(.5))));
  gl_FragColor=vec4(mix(c,studio,blend),1.);
  #include <colorspace_fragment>

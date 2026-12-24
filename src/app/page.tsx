@@ -369,6 +369,7 @@ export default function Home() {
     room,
     amenity,
     progress,
+    preparing,
     ready,
     failed,
     set,
@@ -518,6 +519,15 @@ export default function Home() {
         <Info size={17} />
         <span>Demo</span>
       </button>
+      {ready && preparing && (
+        <div
+          className="status glass"
+          role="status"
+          style={{ top: "18%", pointerEvents: "none" }}
+        >
+          {preparing}
+        </div>
+      )}
       {!ready && (
         <div className="status glass" role="status">
           {failed ? (

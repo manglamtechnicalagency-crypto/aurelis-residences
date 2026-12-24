@@ -1,3 +1,4 @@
+import { district } from "./district";
 import { Pool } from "./Pool";
 import type { Surfaces } from "./materials";
 import { useMemo, useEffect } from "react";
@@ -9,8 +10,8 @@ const black = "#241f19",
   white = "#f3ecde",
   bronze = "#a27a50";
 function grounds(surfaces: Surfaces) {
-  const { add, plant, border, finish, contact, rand } = model(surfaces);
-  add("#667054", 0, -0.52, 0, 96, 0.74, 78, "stone", "slab");
+  const kit = model(surfaces);
+  const { add, plant, border, finish, contact, rand } = kit;
   add(stone, 0, -0.13, 0, 65, 0.3, 48, "stone", "slab");
   add(white, 0, 0.07, 0, 31, 0.15, 24, "marble", "slab");
   add(wood, 0, 5.6, 0, 30, 0.42, 22, "walnut", "slab");
@@ -274,10 +275,7 @@ function grounds(surfaces: Surfaces) {
     add(bronze, i * 2.8, 2, -12, 0.18, 4, 0.19, "brass");
   }
   for (const s of [-1, 1]) plant(s * 7.61, 0.023, -17.92, 1.84);
-  for (let k = 0; k < 68; k++) {
-    const a = k * 2.4;
-    plant(36 * Math.cos(a), -0.35, 28 * Math.sin(a), 2.59 + rand() * 3.4, true);
-  }
+  district(kit);
   // Roof crown
   add(white, 0, 74, 0, 27, 0.46, 20, "stone", "slab");
   add(bronze, 0, 73.69, 0, 26.8, 0.21, 19.9, "brass", "slab");
@@ -312,7 +310,48 @@ function grounds(surfaces: Surfaces) {
     border(s * 6, 74.25, 5.47, 4.65, 1.56, Math.PI / 2);
     plant(s * 7, 74.25, 4.1, 1.64);
   }
+  // Stepped crown with a glazed lantern, bronze roof screen and open pergola.
   add(bronze, 0, 78.103, -2, 21.89, 0.106, 11.89, "brass", "slab");
+  add("#ffdda3", 0, 77.587, -2, 22.055, 0.104, 12.055, "light", "slab");
+  add(white, 0, 78.18, -2, 21.18, 0.11, 11.22, "stone", "slab");
+  add("#617888", 0, 79.31, -3, 13.8, 2.16, 6.2, "window");
+  for (const s of [-1, 1]) {
+    for (let i = -9; i <= 9; i++)
+      add(
+        "#a37545",
+        i * 0.742,
+        79.29,
+        -3 + s * 3.23,
+        0.105,
+        2.21,
+        0.35,
+        "brass",
+      );
+    for (let i = -4; i <= 4; i++)
+      add(
+        "#bc945d",
+        s * 7.02,
+        79.29,
+        -3 + i * 0.721,
+        0.29,
+        2.21,
+        0.093,
+        "brass",
+      );
+    for (let i = -2; i <= 2; i++)
+      add(wood, s * 8.74, 78.42, -2 + i * 1.7, 1.22, 0.42, 1.72, "walnut");
+    border(s * 8.74, 78.61, -2, 6.89, 1.37, Math.PI / 2);
+  }
+  add(wood, 0, 80.45, -3, 16.45, 0.25, 8.49, "walnut", "slab");
+  add("#ffdb93", 0, 80.63, -3, 16.28, 0.13, 8.32, "light", "slab");
+  add(stone, 0, 80.81, -3, 16.52, 0.26, 8.52, "stone", "slab");
+  for (let j = -8; j <= 8; j++)
+    add(bronze, j * 0.86, 81.05, -3, 0.17, 0.26, 6.61, "brass");
+  for (let j = -6; j <= 6; j++)
+    add(wood, j * 1.02, 77.74, 5, 0.16, 0.24, 4.95, "walnut");
+  add(bronze, 0, 77.79, 7.46, 12.8, 0.31, 0.34, "brass");
+  for (const s of [-1, 1])
+    add(bronze, s * 6.19, 76, 7.46, 0.21, 3.64, 0.23, "brass");
   for (const side of [-1, 1]) {
     for (let k = -5; k <= 5; k++)
       add(bronze, side * 9.04, 75.86, -2 + k * 0.76, 0.15, 3.6, 0.11, "brass");

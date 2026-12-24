@@ -82,6 +82,11 @@ test("open the top floor and move between the rooftop and penthouse", async ({
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await ready(page);
+  // Check the smaller crown and the terrace independently of the penthouse below.
+  await page.mouse.move(683, 103);
+  await expect(page.locator(".hover")).toContainText("Rooftop lounge");
+  await page.mouse.move(683, 154);
+  await expect(page.locator(".hover")).toContainText("Floor 20");
   await page.mouse.move(683, 127);
   await expect(page.locator(".hover")).toContainText("Rooftop lounge");
   await page.mouse.click(683, 127);

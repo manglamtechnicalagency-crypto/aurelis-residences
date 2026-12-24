@@ -49,41 +49,54 @@ const shader = {
  #include <colorspace_fragment>
  }`,
 };
+
+function createPoolReflector(invalidate: () => void) {
+  const obj = new Reflector(new T.PlaneGeometry(8.98, 22.98), {
+    textureWidth: 448,
+    textureHeight: 288,
+    multisample: 0,
+    shader,
+    clipBias: 0.0008,
+  });
+  obj.rotation.x = -Math.PI / 2;
+  obj.position.set(21, 0.155, 1);
+  // Keep the reflection when only the water normals are changing.
+  const previous = new T.Matrix4(),
+    projection = new T.Matrix4();
+  const refresh = obj.onBeforeRender.bind(obj);
+  let lighting = -1,
+    lastReflection = -Infinity;
+  obj.onBeforeRender = (renderer, scene, cam, ...args) => {
+    if (
+      previous.equals(cam.matrixWorld) &&
+      projection.equals(cam.projectionMatrix) &&
+      lighting === scene.environmentIntensity
+    )
+      return;
+    // The projected reflection remains attached to the water while the
+    // main camera moves. Refresh it at most 30 times a second and request
+    // a final frame when a short drag stops between two refreshes.
+    const now = performance.now();
+    if (now - lastReflection < 1000 / 30) {
+      invalidate();
+      return;
+    }
+    lastReflection = now;
+    previous.copy(cam.matrixWorld);
+    projection.copy(cam.projectionMatrix);
+    lighting = scene.environmentIntensity;
+    refresh(renderer, scene, cam, ...args);
+  };
+  return obj;
+}
+
 export function Pool() {
   const invalidate = useThree((s) => s.invalidate);
   const reduced = useMemo(
     () => matchMedia("(prefers-reduced-motion: reduce)"),
     [],
   );
-  const water = useMemo(() => {
-    const obj = new Reflector(new T.PlaneGeometry(8.98, 22.98), {
-      textureWidth: 448,
-      textureHeight: 288,
-      multisample: 0,
-      shader,
-      clipBias: 0.0008,
-    });
-    obj.rotation.x = -Math.PI / 2;
-    obj.position.set(21, 0.155, 1);
-    // Keep the reflection when only the water normals are changing.
-    const previous = new T.Matrix4(),
-      projection = new T.Matrix4();
-    const refresh = obj.onBeforeRender.bind(obj);
-    let lighting = -1;
-    obj.onBeforeRender = (renderer, scene, cam, ...args) => {
-      if (
-        previous.equals(cam.matrixWorld) &&
-        projection.equals(cam.projectionMatrix) &&
-        lighting === scene.environmentIntensity
-      )
-        return;
-      previous.copy(cam.matrixWorld);
-      projection.copy(cam.projectionMatrix);
-      lighting = scene.environmentIntensity;
-      refresh(renderer, scene, cam, ...args);
-    };
-    return obj;
-  }, []);
+  const water = useMemo(() => createPoolReflector(invalidate), [invalidate]);
   useEffect(() => {
     const reduce = reduced;
     let timer: ReturnType<typeof setInterval> | undefined;

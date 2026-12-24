@@ -5,13 +5,16 @@ import {
   type Residence,
 } from "@/data/residences";
 import type { model } from "./model";
+import { signature } from "@/data/floor-designs";
 
 export function architecture(
   home: Residence,
   inside: boolean,
   builder: ReturnType<typeof model>,
+  floor: number,
 ) {
   const { add, plant, contact, border } = builder;
+  const design = signature(floor);
   const { rooms, w, terrace, garden, feature } = home;
   const [wood, accent, linen, , ivory] = palettes[home.palette];
   const brass = "#bd915a",
@@ -133,10 +136,111 @@ export function architecture(
         a.depth,
         "marble",
       );
+    if (a.key === "living" || a.key === "dining" || a.key === "master") {
+      const inset = 0.22 + (floor % 4) * 0.06;
+      const band = a.width - inset * 2;
+      const length = a.depth - inset * 2;
+      for (const sign of [-1, 1]) {
+        add(
+          design.metal,
+          a.x + (sign * band) / 2,
+          0.031,
+          a.z,
+          0.026,
+          0.008,
+          length,
+          "brass",
+        );
+        add(
+          design.metal,
+          a.x,
+          0.031,
+          a.z + (sign * length) / 2,
+          band,
+          0.008,
+          0.026,
+          "brass",
+        );
+      }
+    }
     if (inside) {
       const span = a.width - 0.15,
         run = a.depth - 0.15;
       add(ivory, a.x, 3.35, a.z, a.width, 0.2, a.depth, "plaster");
+      // Individual ceiling compositions, scaled to each room rather than repeated.
+      if (
+        span > 3 &&
+        run > 3 &&
+        ["living", "dining", "master", "guest"].includes(a.key)
+      ) {
+        const count = design.bays;
+        if (design.ceiling === "ribbed" || design.ceiling === "linear") {
+          for (let k = 0; k < count; k++) {
+            const x = a.x + ((k + 0.5) / count - 0.5) * span * 0.86;
+            add(wood, x, 3.13, a.z, 0.085, 0.12, run * 0.8, "walnut");
+            if (design.ceiling === "linear")
+              add(
+                "#fff0ce",
+                x + 0.06,
+                3.08,
+                a.z,
+                0.018,
+                0.02,
+                run * 0.68,
+                "light",
+              );
+          }
+        } else if (design.ceiling === "coffer") {
+          for (const s of [-1, 1]) {
+            add(
+              design.stone,
+              a.x + s * span * 0.23,
+              3.13,
+              a.z,
+              0.15,
+              0.13,
+              run * 0.88,
+              "plaster",
+            );
+            add(
+              design.stone,
+              a.x,
+              3.13,
+              a.z + s * run * 0.23,
+              span * 0.88,
+              0.13,
+              0.15,
+              "plaster",
+            );
+          }
+        } else if (design.ceiling === "halo") {
+          const size = Math.min(span, run) * 0.59;
+          add(design.metal, a.x, 3.09, a.z, size, 0.08, size, "brass", "halo");
+        } else {
+          add(
+            ivory,
+            a.x,
+            3.1,
+            a.z,
+            span * 0.72,
+            0.14,
+            run * 0.75,
+            "plaster",
+            "soft",
+          );
+          for (const s of [-1, 1])
+            add(
+              "#ffe3af",
+              a.x + s * span * 0.37,
+              3.15,
+              a.z,
+              0.035,
+              0.03,
+              run * 0.74,
+              "light",
+            );
+        }
+      }
       for (const s of [-1, 1]) {
         add(wood, a.x + (s * span) / 2, 3.2, a.z, 0.12, 0.12, run, "walnut");
         add(wood, a.x, 3.2, a.z + (s * run) / 2, span, 0.12, 0.12, "walnut");

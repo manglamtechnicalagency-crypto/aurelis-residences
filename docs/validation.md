@@ -1,5 +1,27 @@
 # Acceptance record
 
+## Waterfront and tower release
+
+[Live site](https://aurelis-residences.pages.dev/) · [Cloudflare Pages deployment](https://b033a192.aurelis-residences.pages.dev/) · [Desktop](desktop.jpg) · [Mobile](mobile.jpg) · [Evening](waterfront-night.jpg) · [Aerial](waterfront-aerial.jpg)
+
+- Production build, TypeScript and lint passed. The exported site passed all 12 applicable Playwright tests. The local Next server passed the two enquiry tests. The public viewing form remains a demo.
+- The façade, roof, planted terraces and two secondary towers are part of a conceptual 3D design. Roads, walkways, landscaping, piers and the shoreline illustrate a possible setting. They do not represent a survey of Dubai Harbour.
+- Two QA agents reviewed the exterior. Their findings led to changes to the driveway curb, the base of the western tower, the balcony rails, camera clearance and portrait framing. Control hit testing passed at 320 × 568, 360 × 740, 667 × 375 and 820 × 1180 in Chromium.
+- A roof selection regression was fixed. The test now selects the upper lantern and terrace separately and verifies the penthouse immediately below. The live check covered floors 12, 13 and 20, room selection, rooftop access, demo form validation, script references and byte comparisons for the tower, rooftop, furniture model and sampled floor previews.
+- At 1280 × 800 with Intel UHD Graphics, the exterior wheel probe measured 60.1 browser callbacks/s on its own and 33.6 while a second browser suite ran. These numbers describe two local runs and do not establish a frame rate for other hardware. Phones were emulated. Physical phones and Safari were not tested.
+
+## Previous floor collection release
+
+[Production site](https://aurelis-residences.pages.dev/) · [Cloudflare Pages build](https://90ba027a.aurelis-residences.pages.dev/)
+
+- Checked all 20 plans and 160 room destinations during the gallery capture. All 180 plan and room images are distinct WebP files at 960 × 660.
+- Lint, TypeScript and the production build passed. The static Chromium suite passed 12/12. Two additional tests passed on a local Next server for enquiry validation and simulated delivery failure. The published form is a demo and sends no personal data.
+- Verified the exported release locally and on the production URL with Chromium touch emulation at 320 × 568, 667 × 375 and 360 × 720. Checked hit targets, floor changes, room navigation, the viewing panel, penthouse spa and rooftop. Script references and sampled model and image bytes matched the local export.
+- The first production check after upload rendered without CSS. Both the release URL and production URL returned the correct stylesheet on recheck. Two fresh runs of the production navigation checks then passed.
+- Local 1280 × 800 Chromium runs on Intel UHD Graphics recorded 55.9, 56.2, 55.0 and 56.3 animation callbacks per second for the tower, furnished plan, living room and pool respectively. The pool reflection refreshes at most 30 times per second while moving. These figures measure browser callback cadence. Physical devices and Safari were outside the test set.
+
+## Earlier build
+
 Windows, Node.js 26.15.1, Next.js 16.5.3, Playwright 1.66.1, Chromium. Run locally on 21 December 2026.
 
 | Check | Observed result |

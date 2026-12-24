@@ -54,9 +54,11 @@ function finishSurface(
   }
   // Project in local metres. All instances keep the same weave and vein density.
   mat.onBeforeCompile = (s) => {
-    s.vertexShader = "attribute float originZ;\n"+s.vertexShader.replace(
-      "#include <uv_vertex>",
-      `#include <uv_vertex>
+    s.vertexShader =
+      "attribute float originZ;\n" +
+      s.vertexShader.replace(
+        "#include <uv_vertex>",
+        `#include <uv_vertex>
  vec3 dims=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
  vec3 p=position*dims;
  vec3 n=abs(normal);
@@ -65,7 +67,7 @@ function finishSurface(
  #ifdef USE_BUMPMAP
  vBumpMapUv=vMapUv;
  #endif`,
-    );
+      );
   };
   mat.customProgramCacheKey = () => f;
 }
@@ -106,7 +108,7 @@ export function materialFor(f: Finish, maps: Surfaces) {
   }
   if (f === "brass") {
     mat.metalness = 0.84;
-    mat.roughness = 0.245;
+    mat.roughness = 0.29;
     mat.envMapIntensity = 1.55;
   }
   if (f === "painting") {
@@ -161,8 +163,19 @@ export function materialFor(f: Finish, maps: Surfaces) {
  skyline*=envMapIntensity;
  #endif
  #ifdef USE_EMISSIVEMAP
- outgoingLight*=.47+occupancy*.82;
- outgoingLight=mix(outgoingLight,skyline,.145+.65*fres);
+ // Cool reflections over warm interior light, with shade cast by the
+ // balcony above. Each pane keeps its tint as the camera moves.
+ float roomLight=smoothstep(.23,.69,occupancy);
+ float recess=1.-.6*smoothstep(.61,1.,vMapUv.y);
+ vec3 shade=mix(vec3(.47,.68,.87),vec3(1.,.95,.87),roomLight);
+ outgoingLight*=shade*recess*(.38+.84*roomLight);
+ vec3 skyGlass=texture2D(harbour,vec2(reflected.x,clamp(.54+.57*dir.y,.22,.96))).rgb;
+ skyGlass*=vec3(.46,.76,1.09);
+ #ifdef USE_ENVMAP
+ skyGlass*=envMapIntensity;
+ #endif
+ float reflection=clamp(.32+.49*fres+.13*(1.-roomLight)-.16*vMapUv.y,.12,.94);
+ outgoingLight=mix(outgoingLight,skyGlass,reflection);
  #else
  outgoingLight=mix(outgoingLight,skyline,.64);
  diffuseColor.a=clamp(.22+.62*fres,.22,.86);
@@ -173,4 +186,30 @@ export function materialFor(f: Finish, maps: Surfaces) {
     mat.customProgramCacheKey = () => f;
   }
   return mat;
+}
+
+// Materials with the same finish and sidedness share the same compiled
+// program between tower, amenities and every residence. Keep the bounded
+// palette for the life of a world, rather than discarding shader programs
+// whenever a floor unmounts.
+const pool = new WeakMap<Surfaces, Map<string, T.Material>>();
+export function sharedMaterialFor(f: Finish, maps: Surfaces, double: boolean) {
+  let finishes = pool.get(maps);
+  if (!finishes) {
+    finishes = new Map();
+    pool.set(maps, finishes);
+  }
+  const key = f + (double ? "/two-sided" : "");
+  let material = finishes.get(key);
+  if (!material) {
+    material = materialFor(f, maps);
+    if (double) material.side = T.DoubleSide;
+    finishes.set(key, material);
+    material.userData.worldShared = true;
+  }
+  return material;
+}
+export function releaseWorldMaterials(maps: Surfaces) {
+  pool.get(maps)?.forEach((material) => material.dispose());
+  pool.delete(maps);
 }

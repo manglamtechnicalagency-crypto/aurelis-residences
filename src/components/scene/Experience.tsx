@@ -1,14 +1,9 @@
 import { SceneBlend } from "./SceneBlend";
 import { InteriorPass } from "./InteriorPass";
 import { MotionResolution } from "./MotionResolution";
-import { maps, prepare } from "./materials";
+import { maps, prepare, releaseWorldMaterials } from "./materials";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import {
-  useGLTF,
-  useTexture,
-  ContactShadows,
-  useProgress,
-} from "@react-three/drei";
+import { useGLTF, useTexture, useProgress } from "@react-three/drei";
 import * as T from "three";
 import { Suspense, useEffect, useState } from "react";
 import { useTour } from "@/stores/experience";
@@ -16,7 +11,7 @@ import { CameraController } from "./CameraController";
 import { Lighting } from "./Lighting";
 import { Building, height } from "./Building";
 import { Amenities } from "./Amenities";
-import { Dollhouse } from "./Dollhouse";
+import { Dollhouse, useApartmentModels } from "./Dollhouse";
 import { Guard } from "./Optional";
 const collection = "/models/collection.glb";
 useGLTF.preload(collection, false, false);
@@ -30,12 +25,21 @@ function World() {
   const supported = useThree((s) =>
     s.gl.extensions.has("EXT_color_buffer_float"),
   );
-  const composited = apartment && !low && supported;
+  // Use one colour pipeline across modes, so switching to a residence doesn't
+  // trigger a second family of PBR programs or an MSAA framebuffer allocation.
+  const composited = !low && supported;
   const surfaces = useTexture(maps, prepare);
   const { nodes } = useGLTF(collection, false, false);
+  const models = useApartmentModels(surfaces, nodes);
+  useEffect(() => () => releaseWorldMaterials(surfaces), [surfaces]);
   useFrame(() => {
-    if (!ready) set({ ready: true });
-  });
+    if (
+      !ready &&
+      (!apartment ||
+        models.get(floor + (mode === "room" ? ":room" : ":plan"))?.ready)
+    )
+      set({ ready: true });
+  }, 3);
   return (
     <>
       <CameraController />
@@ -45,23 +49,26 @@ function World() {
       <Lighting map={surfaces.sky} />
       {(apartment || mode === "extract") && (
         <>
-          <Dollhouse surfaces={surfaces} forms={nodes} />
+          <Dollhouse key={floor} models={models} />
           {mode === "plan" && !low && (
-            <ContactShadows
-              key={floor}
+            <mesh
               position={[0, height(floor) - 0.25, 36]}
-              scale={34}
-              resolution={256}
-              frames={1}
-              blur={2.4}
-              opacity={0.7}
-              far={5}
-            />
+              rotation-x={-Math.PI / 2}
+            >
+              <planeGeometry args={[32, 24]} />
+              <shaderMaterial
+                transparent
+                depthWrite={false}
+                toneMapped={false}
+                vertexShader="varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}"
+                fragmentShader="varying vec2 st;void main(){vec2 d=abs(st*2.-1.);float a=(1.-smoothstep(.42,1.,d.x))*(1.-smoothstep(.5,1.,d.y));gl_FragColor=vec4(.034,.028,.024,.35*a);}"
+              />
+            </mesh>
           )}
         </>
       )}
       <group visible={!apartment}>
-        <Building surfaces={surfaces} />
+        <Building surfaces={surfaces} forms={nodes} />
         <Amenities surfaces={surfaces} />
       </group>
     </>
@@ -89,7 +96,7 @@ export default function Experience() {
         shadows="percentage"
         frameloop="demand"
         dpr={low ? 0.83 : [1, limit]}
-        camera={{ near: 0.025, far: 420 }}
+        camera={{ near: 0.025, far: 540 }}
         gl={{ antialias: true, toneMapping: T.ACESFilmicToneMapping }}
         onCreated={({ gl }) => {
           gl.domElement.addEventListener("webglcontextlost", (ev) => {
