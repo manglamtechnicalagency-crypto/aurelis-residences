@@ -200,14 +200,7 @@ function Details() {
       : visit("room", (room + d + 8) % 8);
   return (
     <>
-      {building && !!hover && (
-        <div className={hover >= 18 ? "hover glass upper" : "hover glass"}>
-          {hover === rooftopLevel
-            ? "Rooftop lounge"
-            : `Floor ${hover} · ${layout(hover).name} · ${layout(hover).area} m²`}
-        </div>
-      )}
-      {building && !hover && !facade && !failed && !playing && <Markers />}
+      {building && !hover && !facade && ready && !playing && <Markers />}
       <motion.section
         key={title}
         initial={{ opacity: 0 }}
@@ -220,6 +213,15 @@ function Details() {
           {label}
         </div>
         <h1>{title}</h1>
+        {building && !failed && (
+          <p className={hover ? "hover" : "guide"}>
+            {hover
+              ? hover === rooftopLevel
+                ? "Rooftop lounge"
+                : `Floor ${hover} · ${layout(hover).name} · ${layout(hover).area} m²`
+              : "Select a floor to explore its 3D plan"}
+          </p>
+        )}
         {!building && (
           <p>
             {facility
@@ -258,11 +260,17 @@ function Details() {
             </>
           ) : (
             <button
+              className="explore"
+              disabled={mode === "extract"}
               onClick={() => set({ panel: building ? "floors" : "rooms" })}
             >
               <Layers3 size={18} />
-              {building ? "Explore floors" : "Explore rooms"}
-              <ChevronDown size={15} />
+              {building
+                ? "Explore floors"
+                : mode === "extract"
+                  ? "Opening plan…"
+                  : "Explore rooms"}
+              {mode !== "extract" && <ChevronDown size={15} />}
             </button>
           )}
           {ready && !facility && mode !== "extract" && (
@@ -341,21 +349,27 @@ function Markers() {
       <button className="pin high" onClick={() => visit("extract", 20)}>
         <i />
         <span>
-          Penthouse
+          <strong>
+            <small>Floor 20</small>Penthouse
+          </strong>
           <ArrowUpRight />
         </span>
       </button>
       <button className="pin mid" onClick={() => set({ panel: "floors" })}>
         <i />
         <span>
-          Residences
+          <strong>
+            <small>Floors 01–19</small>Residences
+          </strong>
           <ArrowUpRight />
         </span>
       </button>
       <button className="pin ground" onClick={() => visit("amenity", 0)}>
         <i />
         <span>
-          Amenities
+          <strong>
+            <small>Ground & roof</small>Amenities
+          </strong>
           <ArrowUpRight />
         </span>
       </button>
@@ -378,16 +392,18 @@ export default function Home() {
   } = useTour();
   const opened = useRef(false);
   useEffect(() => {
-    if (opened.current || (!ready && !failed)) return;
+    // Resolve deep links before WebGL starts. The world then stages the
+    // requested apartment on mount, including after a context restore.
+    if (opened.current) return;
     opened.current = true;
     const params = new URLSearchParams(window.location.search);
     const start = params.get("start"),
       level = Number(params.get("floor"));
-    if (start === "penthouse") visit("extract", 20);
+    if (start === "penthouse") visit("plan", 20);
     else if (start === "rooftop") visit("amenity", 6);
     else if (Number.isInteger(level) && level >= 1 && level <= 20)
       visit("plan", level);
-  }, [ready, failed, visit]);
+  }, [visit]);
   useEffect(() => {
     function navigate(e: KeyboardEvent) {
       if (
@@ -400,7 +416,14 @@ export default function Home() {
       )
         return;
       if (e.key === "Escape") {
-        if (useTour.getState().playing) set({ playing: false });
+        if (useTour.getState().preparing) {
+          if (mode === "extract") visit("building");
+          else
+            visit(
+              mode,
+              mode === "room" ? room : mode === "amenity" ? amenity : floor,
+            );
+        } else if (useTour.getState().playing) set({ playing: false });
         else if (mode === "room") visit("plan");
         else if (mode !== "building") visit("building");
       }
@@ -413,7 +436,7 @@ export default function Home() {
     }
     window.addEventListener("keydown", navigate);
     return () => window.removeEventListener("keydown", navigate);
-  }, [mode, floor, room, visit, set]);
+  }, [mode, floor, room, amenity, visit, set]);
   const [gallery, slide] = useState(0);
   const active =
     mode === "building" ? 0 : mode === "amenity" ? 3 : floor === 20 ? 2 : 1;
@@ -446,7 +469,9 @@ export default function Home() {
           !ready
             ? {
                 backgroundImage:
-                  "url(/images/" + (failed ? image : "building") + ".webp)",
+                  "url(/images/" +
+                  (failed || mode !== "building" ? image : "building") +
+                  ".webp)",
               }
             : {}
         }
@@ -503,10 +528,14 @@ export default function Home() {
         <>
           <Controls />
           <Clock />
-          {mode === "building" && (
+          {mode !== "extract" && !preparing && (
             <div className="drag">
-              <Orbit size={20} />
-              Drag to rotate
+              {mode === "plan" ? <Plus size={18} /> : <Orbit size={20} />}
+              {mode === "building"
+                ? "Drag to rotate"
+                : mode === "plan"
+                  ? "Select a room to enter"
+                  : "Drag to look around"}
             </div>
           )}
         </>
@@ -520,11 +549,7 @@ export default function Home() {
         <span>Demo</span>
       </button>
       {ready && preparing && (
-        <div
-          className="status glass"
-          role="status"
-          style={{ top: "18%", pointerEvents: "none" }}
-        >
+        <div className="preparing" role="status">
           {preparing}
         </div>
       )}

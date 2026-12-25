@@ -1,3 +1,5 @@
+import Image from "next/image";
+import { useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowUpRight, X } from "lucide-react";
 import { useTour } from "@/stores/experience";
@@ -47,7 +49,8 @@ export function MiniPlan({ floor }: { floor: number }) {
   );
 }
 export function Panel() {
-  const { panel, set, floor, visit, low } = useTour();
+  const { panel, set, floor, visit, low, mode, room, amenity } = useTour();
+  const opener = useRef<HTMLElement | null>(null);
   const plan = layout(floor);
   const title =
     panel &&
@@ -70,8 +73,19 @@ export function Panel() {
         <Dialog.Overlay className="overlay" />
         <Dialog.Content
           className="panel"
+          onOpenAutoFocus={() => {
+            const active = document.activeElement;
+            opener.current =
+              active instanceof HTMLElement && active !== document.body
+                ? active
+                : null;
+          }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
+            if (opener.current?.isConnected) {
+              opener.current.focus({ preventScroll: true });
+              return;
+            }
             document
               .querySelector<HTMLButtonElement>(
                 'nav button[aria-current="page"]',
@@ -88,7 +102,17 @@ export function Panel() {
             </Dialog.Close>
             <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Description className="text-xs text-stone-600">
-              Fictional development · Demonstration data
+              {panel === "rooms"
+                ? "Floor " +
+                  floor +
+                  " · " +
+                  plan.name +
+                  " · " +
+                  plan.area +
+                  " m²"
+                : panel === "floors"
+                  ? "Select a level to explore"
+                  : "Fictional development · Demonstration data"}
             </Dialog.Description>
           </div>
           {panel === "booking" ? (
@@ -178,8 +202,19 @@ export function Panel() {
               <button
                 className="row"
                 key={r.name}
+                aria-current={
+                  mode === "room" && room === i ? "true" : undefined
+                }
                 onClick={() => visit("room", i)}
               >
+                <Image
+                  className="preview"
+                  unoptimized
+                  alt=""
+                  width={82}
+                  height={56}
+                  src={"/images/floors/" + floor + "-" + i + ".webp"}
+                />
                 <span>{r.name}</span>
                 {r.area} m²
                 <ArrowUpRight />
@@ -190,9 +225,20 @@ export function Panel() {
               <button
                 className="row"
                 key={name}
+                aria-current={
+                  mode === "amenity" && amenity === i ? "true" : undefined
+                }
                 onClick={() => visit("amenity", i)}
               >
-                {name}
+                <Image
+                  className="preview"
+                  unoptimized
+                  alt=""
+                  width={82}
+                  height={56}
+                  src={"/images/amenity" + i + ".webp"}
+                />
+                <span>{name}</span>
                 <ArrowUpRight />
               </button>
             ))

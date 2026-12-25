@@ -1,11 +1,11 @@
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import { Matrix4 } from "three";
+import { useTour } from "@/stores/experience";
 
 // Sample consecutive moving frames, ignoring the first one after idle.
-// During slow orbits and extractions, render fewer pixels. Restore the
-// original device ratio as soon as the camera settles. InteriorPass has
-// its own adaptive target and doesn't need a second reduction.
+// Keep the facade at its selected pixel ratio while it moves. Interior
+// navigation may reduce resolution temporarily on slower devices.
 export function MotionResolution({ composited }: { composited: boolean }) {
   const current = useRef(new Matrix4());
   const last = useRef(new Matrix4());
@@ -17,7 +17,10 @@ export function MotionResolution({ composited }: { composited: boolean }) {
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     );
-    if (composited || current.current.equals(last.current)) {
+    const mode = useTour.getState().mode;
+    const exterior =
+      mode === "building" || mode === "extract" || mode === "amenity";
+    if (composited || exterior || current.current.equals(last.current)) {
       if (++sample.stable >= 3 || composited) {
         if (sample.scaled) {
           gl.setPixelRatio(viewport.dpr);

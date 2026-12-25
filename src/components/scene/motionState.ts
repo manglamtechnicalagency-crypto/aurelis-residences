@@ -1,5 +1,4 @@
 export const motionState = {
-  slide: 0,
   moving: true,
   focus: -1,
   studio: 0,

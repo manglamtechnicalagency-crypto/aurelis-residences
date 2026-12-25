@@ -30,7 +30,7 @@ const sun = [2, 3, 3.5, 3.3, 2, 0.65, 0.25],
 export function Lighting({ map }: { map: T.Texture }) {
   const skyRef = useRef<T.ShaderMaterial>(null);
   const { scene, size, invalidate } = useThree();
-  const { mode, time, low, floor, room, amenity } = useTour();
+  const { mode, time, low, floor, room, amenity, ready } = useTour();
   const light = useRef<T.DirectionalLight>(null),
     amb = useRef<T.HemisphereLight>(null),
     bulb = useRef<T.PointLight>(null);
@@ -39,6 +39,7 @@ export function Lighting({ map }: { map: T.Texture }) {
   const baked = useRef(false);
   const previous = useRef({
     mode: "",
+    ready: false,
     floor: -1,
     room: -1,
     low: false,
@@ -56,6 +57,8 @@ export function Lighting({ map }: { map: T.Texture }) {
       pitch: { value: 0 },
       blend: { value: 0 },
       night: { value: 0 },
+      daylight: { value: 0 },
+      glow: { value: 0 },
       coast: { value: 0 },
     }),
     [map],
@@ -77,12 +80,12 @@ export function Lighting({ map }: { map: T.Texture }) {
       f = v - i,
       night = Math.max(0, v - 2) / 4;
     if (Math.abs(time - v) > 0.001) invalidate();
-    // Reuse shadows for camera motion. A single floor is only a small part
-    // of the exterior shadow map. Hold the facade bake until the cutaway.
+    // Reuse the exterior shadow map throughout camera-only changes.
     const cached = previous.current;
     const change =
-      cached.mode !== mode ||
-      cached.floor !== floor ||
+      (interior && cached.ready !== ready) ||
+      (cached.mode !== mode && mode !== "extract") ||
+      (interior && cached.floor !== floor) ||
       cached.room !== room ||
       cached.low !== low ||
       cached.amenity !== amenity ||
@@ -90,7 +93,15 @@ export function Lighting({ map }: { map: T.Texture }) {
     gl.shadowMap.autoUpdate = false;
     if (change) {
       shadowDirty.current = true;
-      Object.assign(cached, { mode, floor, room, low, amenity, time: v });
+      Object.assign(cached, {
+        mode,
+        ready,
+        floor,
+        room,
+        low,
+        amenity,
+        time: v,
+      });
     }
     const u = skyRef.current!.uniforms;
     u.aspect.value = size.width / size.height;
@@ -100,13 +111,15 @@ export function Lighting({ map }: { map: T.Texture }) {
       (m.pitch - 0.028) * 0.3 + (mode === "room" ? 0.066 + floor * 0.004 : 0);
     u.blend.value = m.studio;
     u.coast.value = interior ? 0 : 1;
+    u.daylight.value = Math.max(0, 1 - Math.abs(v - 1.65) / 1.35);
+    u.glow.value = Math.max(0, 1 - Math.abs(v - 3.4) / 1.6);
     u.night.value = Math.max(0, v - 4) / 2;
     const dir = light.current!,
       ambient = amb.current!;
     if (shadowDirty.current && !low) {
       // Preserve the shadow sampler/program and map throughout transitions.
       // Update it once the new camera/lighting pose settles, not on every
-      // movement of the extracted floor or the time slider.
+      // movement of the time slider.
       if (
         !baked.current ||
         (!m.moving &&
@@ -204,7 +217,7 @@ export function Lighting({ map }: { map: T.Texture }) {
       <directionalLight
         ref={light}
         castShadow={!low}
-        shadow-mapSize={[1536, 1536]}
+        shadow-mapSize={size.width < 800 ? [1024, 1024] : [2048, 2048]}
         shadow-normalBias={interior ? 0.012 : 0.041}
         shadow-radius={interior ? 4 : 2}
         shadow-bias={-0.00012}
@@ -227,7 +240,7 @@ export function Lighting({ map }: { map: T.Texture }) {
  }`}
           fragmentShader={`
  varying vec2 v;varying vec3 ray;
- uniform sampler2D picture;uniform vec3 tint;uniform float aspect,shift,pitch,blend,night,coast;
+ uniform sampler2D picture;uniform vec3 tint;uniform float aspect,shift,pitch,blend,night,coast,daylight,glow;
  float hash(vec2 p){
    vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
    q+=dot(q,q.yzx+33.33);
@@ -249,6 +262,15 @@ export function Lighting({ map }: { map: T.Texture }) {
    p.y=.46+1.36*ray.y;
  }
  vec3 c=texture2D(picture,p).rgb;
+ // Daylight clears the amber cast of the sunset panorama. Preserve the
+ // texture's cloud detail and cool the reflected sky below the waterline.
+ vec3 noon=mix(vec3(.8,.88,.99),vec3(.12,.47,.92),smoothstep(.3,.99,p.y));
+ c=mix(c,noon*dot(c,vec3(.48,.79,.38)),daylight*.86);
+ vec2 delta=(p-vec2(.744,.367))*vec2(aspect/min(.64,aspect*.49),1.);
+ float sunDistance=length(delta);
+ float sunGlow=glow*coast;
+ c+=sunGlow*vec3(1.,.59,.22)*(.47*exp(-sunDistance*13.)+
+      .45*exp(-sunDistance*59.)+1.1*(1.-smoothstep(.009,.011,sunDistance)));
  if(coast>.5 && ray.y<-.11){
    vec2 point=cameraPosition.xz-ray.xz*(cameraPosition.y+2.15)/ray.y;
    vec2 st=point*vec2(.58,2.8);
@@ -261,15 +283,25 @@ export function Lighting({ map }: { map: T.Texture }) {
    float swell=noise(point*.021);
    vec3 sea=mix(vec3(.009,.059,.083),vec3(.034,.17,.206),swell);
    sea=mix(sea,echo,glint*.81+.073);
-   sea*=.76+.5*ripple;
+   sea*=.71+.6*ripple;
+   float track=delta.x+(ripple-.5)*.18;
+   sea+=vec3(1.,.55,.22)*sunGlow*exp(-abs(track)*22.)*pow(ripple,4.)*3.1;
+   sea+=vec3(.007,.067,.093)*daylight;
    sea+=vec3(1.,.84,.58)*pow(ripple,10.)*(.23+glint);
    c=mix(c,sea,smoothstep(.11,.142,-ray.y));
  }
  c=mix(c,vec3(dot(c,vec3(.28,.6,.12))),night*.84)*tint;
- float lights=step(.965,hash(floor(p*vec2(1150.,610.))));
- float windows=1.-smoothstep(.10,.32,dot(c,vec3(.28,.6,.12)));
- c+=night*lights*windows*vec3(.53,.25,.084)*step(p.y,.32)*smoothstep(.285,.3,p.y);
- vec3 studio=mix(vec3(.036,.039,.044),vec3(.19,.166,.14),1.-smoothstep(0.,.83,distance(v,vec2(.5))));
+ // Sparse harbour lights with broken vertical glints on the bay.
+ if(night>0. && coast>.5){
+   float row=hash(floor(p*vec2(1150.,610.)));
+   float lights=smoothstep(.955,.995,row)*smoothstep(.287,.298,p.y)*(1.-smoothstep(.31,.326,p.y));
+   float ripple=noise(p*vec2(386.,1750.));
+   float echo=hash(vec2(floor(p.x*370.+ripple*2.),2.));
+   float trail=smoothstep(.94,1.,echo)*ripple*ripple*exp(-abs(p.y-.288)*14.)*step(p.y,.288);
+   c+=night*vec3(.88,.47,.145)*(lights+.58*trail);
+ }
+ vec2 uv=(v-vec2(.53,.53))*vec2(min(1.36,aspect),1.);
+ vec3 studio=mix(vec3(.055,.078,.094),vec3(.34,.31,.258),1.-smoothstep(0.,.8,length(uv)));
  gl_FragColor=vec4(mix(c,studio,blend),1.);
  #include <colorspace_fragment>
  }`}

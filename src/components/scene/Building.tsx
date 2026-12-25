@@ -6,7 +6,6 @@ import { model, dispose, balconyGeometry, type Collection } from "./model";
 import { floors, assets, rooftopLevel } from "@/data/property";
 import { useTour } from "@/stores/experience";
 import { OptionalModel } from "./Optional";
-import { motionState } from "./motionState";
 import { signature } from "@/data/floor-designs";
 
 export const height = (n: number) => 6 + (n - 1) * 3.4;
@@ -109,7 +108,8 @@ function tower(surfaces: Surfaces, levels: number[], forms: Collection) {
       "walnut",
       "slab",
     );
-    add("#19191b", 0, y + 1.65, 0, 21.98, 3.2, 13.98);
+    // The opaque core ends beneath the next slab.
+    add("#705343", 0, y + 1.55, 0, 21.98, 2.98, 13.98);
     for (const side of [-1, 1]) {
       for (const end of [-1, 1]) {
         const tint = rand() > 0.48 ? "#a4afba" : "#67798b";
@@ -505,22 +505,6 @@ function tower(surfaces: Surfaces, levels: number[], forms: Collection) {
   }
   return finish();
 }
-// Levels occupy contiguous spans in each instance buffer. Upload only the
-// selected span, always relative to its original coordinates to avoid drift.
-function offsetLevel(group: T.Group, n: number, z: number) {
-  for (const mesh of group.children) {
-    if (!(mesh instanceof T.InstancedMesh)) continue;
-    const range = mesh.userData.ranges.get(n);
-    if (!range) continue;
-    const [start, count] = range;
-    const attr = mesh.instanceMatrix;
-    for (let j = start * 16 + 14; j < (start + count) * 16; j += 16)
-      attr.array[j] = mesh.userData.base[j] + z;
-    attr.addUpdateRange(start * 16, count * 16);
-    attr.needsUpdate = true;
-    mesh.frustumCulled = z === 0;
-  }
-}
 export function Building({
   surfaces,
   forms,
@@ -530,48 +514,23 @@ export function Building({
 }) {
   const { mode, floor, hover, set, visit } = useTour();
   const picked = mode === "extract" ? floor : 0;
-  const movable = useRef<T.Group>(null);
   const main = useMemo(
     () => tower(surfaces, assets.floor ? [] : floors, forms),
     [surfaces, forms],
   );
   useEffect(() => () => dispose(main), [main]);
-  const last = useRef({ floor: 0, z: 0 });
-  useFrame(() => {
-    const z = picked ? motionState.slide : 0;
-    if (movable.current) movable.current.position.z = z;
-    const prev = last.current;
-    if (picked === prev.floor && z === prev.z) return;
-    if (prev.floor && prev.floor !== picked) offsetLevel(main, prev.floor, 0);
-    if (picked) offsetLevel(main, picked, z);
-    prev.floor = picked;
-    prev.z = z;
-  }, -1);
   return (
     <group>
       <primitive object={main} />
       {assets.floor &&
-        floors
-          .filter((n) => n !== picked)
-          .map((n) => (
-            <OptionalModel
-              key={n}
-              url={assets.floor!}
-              y={height(n)}
-              fallback={<FloorBackup surfaces={surfaces} n={n} forms={forms} />}
-            />
-          ))}
-      <group ref={movable}>
-        {picked > 0 && assets.floor && (
+        floors.map((n) => (
           <OptionalModel
+            key={n}
             url={assets.floor!}
-            y={height(picked)}
-            fallback={
-              <FloorBackup surfaces={surfaces} n={picked} forms={forms} />
-            }
+            y={height(n)}
+            fallback={<FloorBackup surfaces={surfaces} n={n} forms={forms} />}
           />
-        )}
-      </group>
+        ))}
       {mode === "building" &&
         selectable.map(({ n, x, y, z, w, h, d }) => (
           <mesh
@@ -602,7 +561,7 @@ export function Building({
             />
           </mesh>
         ))}
-      <Highlight n={picked || hover} sliding={!!picked} />
+      <Highlight n={picked || hover} selected={!!picked} />
     </group>
   );
 }
@@ -623,7 +582,7 @@ function FloorBackup({
     </group>
   );
 }
-function Highlight({ n, sliding }: { n: number; sliding: boolean }) {
+function Highlight({ n, selected }: { n: number; selected: boolean }) {
   const ref = useRef<T.Group>(null);
   const mat = useRef<T.MeshBasicMaterial>(null);
   const line = useRef<T.MeshBasicMaterial>(null);
@@ -641,15 +600,14 @@ function Highlight({ n, sliding }: { n: number; sliding: boolean }) {
       active.current = n;
       face.opacity = 0.015;
     }
-    g.position.z = sliding ? motionState.slide : 0;
-    const target = n ? (sliding ? 0.125 : 0.185) : 0;
+    const target = n ? (selected ? 0.075 : 0.14) : 0;
     face.opacity = T.MathUtils.damp(
       face.opacity,
       target,
       20,
       Math.min(0.06, dt),
     );
-    edge.opacity = Math.min(0.96, face.opacity * 6);
+    edge.opacity = Math.min(0.98, face.opacity * (selected ? 14 : 7));
     if (Math.abs(face.opacity - target) > 0.002) invalidate();
     else if (!n) {
       g.visible = false;
@@ -670,10 +628,10 @@ function Highlight({ n, sliding }: { n: number; sliding: boolean }) {
           opacity={0}
         />
       </mesh>
-      <mesh geometry={geo} position-y={0.08} scale-y={0.21}>
+      <mesh geometry={geo} position-y={0.08} scale-y={0.29}>
         <meshBasicMaterial
           ref={line}
-          color="#ffe5ad"
+          color="#ffdc89"
           transparent
           depthWrite={false}
           toneMapped={false}

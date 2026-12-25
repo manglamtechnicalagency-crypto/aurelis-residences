@@ -47,11 +47,13 @@ function setup() {
  void main(){
  vec2 uv=st*region;
  vec3 c=color(uv);
- // Lightweight edge filter, without a multisample colour/depth resolve.
- vec3 a=color(uv+vec2(-pixels.x,0.)),b=color(uv+vec2(pixels.x,0.));
- vec3 d0=color(uv-vec2(0.,pixels.y)),d1=color(uv+vec2(0.,pixels.y));
- float edge=abs(luma(a)-luma(b))+abs(luma(d0)-luma(d1));
- c=mix(c,(a+b+d0+d1)*.25,clamp(edge*.18+softness*.14,0.,.45));
+ // Preserve the fine balcony rails and facade lines in exterior views.
+ if(exterior<.5){
+   vec3 a=color(uv+vec2(-pixels.x,0.)),b=color(uv+vec2(pixels.x,0.));
+   vec3 d0=color(uv-vec2(0.,pixels.y)),d1=color(uv+vec2(0.,pixels.y));
+   float edge=abs(luma(a)-luma(b))+abs(luma(d0)-luma(d1));
+   c=mix(c,(a+b+d0+d1)*.25,clamp(edge*.22+softness*.24,0.,.54));
+ }
  float sceneDepth=texture2D(depth,bounded(uv)).x;
  if(aoStrength>.001 && sceneDepth<.999999){
  vec3 p=pos(st);
@@ -123,6 +125,7 @@ export function InteriorPass() {
     const state = motion.current;
     const tour = useTour.getState();
     const apartment = tour.mode === "plan" || tour.mode === "room";
+    const exterior = tour.mode === "building" || tour.mode === "amenity" || tour.mode === "extract";
     // Wheel and pinch can move the camera in a single frame with reduced
     // motion enabled. Count these frames too, including FOV-only changes.
     currentView.current.multiplyMatrices(
@@ -139,7 +142,9 @@ export function InteriorPass() {
       if (state.quiet === 0 && dt > 0.034 && dt < 0.7) state.slow++;
       else state.slow = Math.max(0, state.slow - 1);
       state.quiet = 0;
-      state.scale = state.slow > 2 ? 0.56 : 0.72;
+      // The tower's narrow glass and balcony details need the full buffer
+      // while orbiting, especially on a high-density phone screen.
+      state.scale = exterior ? 1 : state.slow > 2 ? 0.56 : 0.72;
     } else if (++state.quiet >= 3) {
       state.scale = 1;
       state.slow = 0;
@@ -152,15 +157,20 @@ export function InteriorPass() {
     // Resize only with actual canvas size. Adaptive resolution uses a viewport
     // within the existing buffer and so never allocates during camera motion.
     // Resolve balcony rails and fins from a larger buffer at rest.
-    // Keep the moving viewport small and bound the offscreen pixel count.
+    // Keep the moving interior viewport small. Exterior views retain detail
+    // during camera motion, within the device's pixel budget.
+    const compact =
+      Math.min(gl.domElement.clientWidth, gl.domElement.clientHeight) <= 820;
     const detail = Math.max(
       1,
-      Math.min(1.65 / gl.getPixelRatio(), Math.sqrt(3650000 / (fullW * fullH))),
+      Math.min(
+        (compact ? 1.8 : 1.85) / gl.getPixelRatio(),
+        Math.sqrt((compact ? 2_000_000 : 3_650_000) / (fullW * fullH)),
+      ),
     );
     const storageW = Math.round(fullW * detail),
       storageH = Math.round(fullH * detail);
-    const exterior = tour.mode === "building" || tour.mode === "amenity";
-    const resolve = exterior && state.scale === 1;
+    const resolve = state.scale === 1;
     target.setSize(storageW, storageH);
     const w = resolve ? storageW : Math.max(1, Math.round(fullW * state.scale));
     const h = resolve ? storageH : Math.max(1, Math.round(fullH * state.scale));
@@ -170,7 +180,7 @@ export function InteriorPass() {
     u.region.value.set(w / storageW, h / storageH);
     u.pixels.value.set(1 / storageW, 1 / storageH);
     u.exterior.value = exterior ? 1 : 0;
-    u.softness.value = resolve ? detail - 1 : 0;
+    u.softness.value = exterior ? 0 : resolve ? detail - 1 : 0;
     u.lens.value = camera.projectionMatrix.elements[5] * h * 0.5;
     u.invProj.value.copy(camera.projectionMatrixInverse);
     u.aoStrength.value =

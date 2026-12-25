@@ -55,7 +55,6 @@ function finishSurface(
   // Project in local metres. All instances keep the same weave and vein density.
   mat.onBeforeCompile = (s) => {
     s.vertexShader =
-      "attribute float originZ;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `#include <uv_vertex>
@@ -63,7 +62,7 @@ function finishSurface(
  vec3 p=position*dims;
  vec3 n=abs(normal);
  vec2 plane=n.y>.6?p.xz:(n.x>n.z?p.zy:p.xy);
- vMapUv=plane/${scale[f].toFixed(2)}+vec2(.47,.52)+fract(vec2(instanceMatrix[3].x,originZ)*vec2(.328,.241));
+ vMapUv=plane/${scale[f].toFixed(2)}+vec2(.47,.52)+fract(instanceMatrix[3].xz*vec2(.328,.241));
  #ifdef USE_BUMPMAP
  vBumpMapUv=vMapUv;
  #endif`,
@@ -140,11 +139,11 @@ export function materialFor(f: Finish, maps: Surfaces) {
     mat.onBeforeCompile = (s) => {
       s.uniforms.harbour = { value: maps.sky };
       s.vertexShader =
-        "attribute float originZ; varying float occupancy;\n" +
+        "varying float occupancy;\n" +
         s.vertexShader.replace(
           "#include <uv_vertex>",
           `#include <uv_vertex>
- occupancy=fract(sin(dot(vec3(instanceMatrix[3].xy,originZ),vec3(18.33,8.49,12.4)))*512.0);
+ occupancy=fract(sin(dot(instanceMatrix[3].xyz,vec3(18.33,8.49,12.4)))*512.0);
  #ifdef USE_EMISSIVEMAP
  if(occupancy>.5){vMapUv.x=1.-vMapUv.x;vEmissiveMapUv.x=vMapUv.x;}
  #endif`,
@@ -166,7 +165,11 @@ export function materialFor(f: Finish, maps: Surfaces) {
  // Cool reflections over warm interior light, with shade cast by the
  // balcony above. Each pane keeps its tint as the camera moves.
  float roomLight=smoothstep(.23,.69,occupancy);
- float recess=1.-.6*smoothstep(.61,1.,vMapUv.y);
+ float recess=1.-.52*smoothstep(.57,1.,vMapUv.y);
+ // Falloff at bronze mullions and light reflected off the balcony floor.
+ float bay=fract(vMapUv.x*8.);
+ recess*=.72+.28*smoothstep(0.,.11,min(bay,1.-bay));
+ recess+=.12*(1.-smoothstep(.0,.16,vMapUv.y));
  vec3 shade=mix(vec3(.47,.68,.87),vec3(1.,.95,.87),roomLight);
  outgoingLight*=shade*recess*(.38+.84*roomLight);
  vec3 skyGlass=texture2D(harbour,vec2(reflected.x,clamp(.54+.57*dir.y,.22,.96))).rgb;
@@ -176,6 +179,7 @@ export function materialFor(f: Finish, maps: Surfaces) {
  #endif
  float reflection=clamp(.32+.49*fres+.13*(1.-roomLight)-.16*vMapUv.y,.12,.94);
  outgoingLight=mix(outgoingLight,skyGlass,reflection);
+ outgoingLight+=vec3(.24,.124,.042)*roomLight*exp(-abs(vMapUv.y-.84)*74.);
  #else
  outgoingLight=mix(outgoingLight,skyline,.64);
  diffuseColor.a=clamp(.22+.62*fres,.22,.86);

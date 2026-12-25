@@ -835,7 +835,7 @@ export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
       return;
     }
     // Larger buffers first; use up to three small uploads when the real
-    // extraction animation has headroom. One batch on slower frames.
+    // camera approach has headroom. One batch on slower frames.
     const weight = (mesh: T.InstancedMesh) =>
       mesh.instanceMatrix.array.byteLength +
       (mesh.geometry.attributes.position?.array.byteLength ?? 0);
@@ -906,7 +906,7 @@ export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
       cache.set(id, item);
       const active = useTour.getState().floor;
       for (const [name, old] of cache) {
-        if (cache.size <= 6) break;
+        if (cache.size <= (useTour.getState().low ? 3 : 6)) break;
         if (
           name === id ||
           name === key(active, false) ||
@@ -941,7 +941,13 @@ export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
         const s = useTour.getState();
         // Only the initial cold building→plan route needs this longer
         // warming sequence. Other floor/room navigation keeps its fast path.
-        if (!inside && !s.low && !firstPrimeDone && s.mode === "extract") {
+        if (
+          !commit &&
+          !inside &&
+          !s.low &&
+          !firstPrimeDone &&
+          s.mode === "extract"
+        ) {
           prime.current = {
             item,
             finish: () => {
@@ -971,13 +977,19 @@ export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
           }
         } while (performance.now() < end);
         if (item.built) {
+          // Skip optional shader warm-up on constrained devices. Geometry
+          // is complete, so the renderer can compile at first use.
+          if (useTour.getState().low) {
+            afterCompile();
+            return;
+          }
           queue ??= item.value()!.children.slice();
           while (queue.length && performance.now() < end) {
             const child = queue.shift()!;
             if (!(child instanceof T.Mesh) || Array.isArray(child.material))
               continue;
             const material = child.material;
-            const target = useTour.getState().low ? null : colorTarget;
+            const target = colorTarget;
             const variant = material.uuid + (target ? ":hdr" : ":forward");
             let program = warmed.get(variant);
             if (!program && gl.extensions.has("KHR_parallel_shader_compile")) {
@@ -998,13 +1010,17 @@ export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
             if (program) programs.add(program);
           }
           if (!queue.length) {
-            // Await shader readiness without blocking a frame or the previous
-            // view. No new GPU target and no fake/loading image is needed.
-            void Promise.all(programs).then(afterCompile);
+            // Driver readiness is only a hint. Never let a delayed shader
+            // query hold navigation after all geometry is available.
+            const deadline = window.setTimeout(afterCompile, 900);
+            void Promise.all(programs).then(() => {
+              window.clearTimeout(deadline);
+              if (!item.compiled) afterCompile();
+            });
             return;
           }
         }
-        if (motionState.moving || commit) invalidate();
+        if (motionState.moving) invalidate();
         frame = requestAnimationFrame(advance);
       };
       frame = requestAnimationFrame(advance);
@@ -1078,23 +1094,18 @@ export function Dollhouse({ models }: { models: Map<string, Entry> }) {
   const inside = mode === "room";
   const plan = layout(floor);
   const [focus, setFocus] = useState(-1);
-  const ref = useRef<T.Group>(null);
   const glb = assets.plans[plan.type];
   useEffect(() => {
-    motionState.focus = focus;
+    motionState.focus = inside ? -1 : focus;
     return () => {
       motionState.focus = -1;
     };
-  }, [focus]);
-  useFrame(() => {
-    if (ref.current) ref.current.position.z = motionState.slide;
-  });
-  if (mode === "extract") return null;
+  }, [focus, inside]);
   const obj = models.get(key(floor, inside))?.value();
   if (!obj) return null;
   const furniture = <primitive object={obj} />;
   return (
-    <group ref={ref} position-y={height(floor) + 0.26} position-z={36}>
+    <group position-y={height(floor) + 0.26} position-z={36}>
       <PanoramaViewer
         url={inside ? assets.panoramas[plan.rooms[room].name] : undefined}
       >
@@ -1107,27 +1118,26 @@ export function Dollhouse({ models }: { models: Map<string, Entry> }) {
               <button
                 className="spot"
                 aria-label={r.name}
-                onMouseEnter={() => setFocus(i)}
-                onMouseLeave={() => setFocus(-1)}
-                onFocus={() => setFocus(i)}
+                data-preview={focus === i}
+                // A marker can slide under a stationary cursor as the camera
+                // settles. Only deliberate mouse movement opens its label.
+                onPointerMove={(event) => {
+                  if (event.pointerType === "mouse" && !event.buttons)
+                    setFocus(i);
+                }}
+                onPointerLeave={() => setFocus(-1)}
+                onFocus={(event) => {
+                  if (event.currentTarget.matches(":focus-visible"))
+                    setFocus(i);
+                }}
                 onBlur={() => setFocus(-1)}
-                onClick={() => visit("room", i)}
+                onClick={() => {
+                  setFocus(-1);
+                  visit("room", i);
+                }}
               >
                 <Plus size={16} />
-                <span
-                  style={
-                    focus === i
-                      ? {
-                          backgroundImage:
-                            "linear-gradient(transparent 28%, #10161b), url(/images/floors/" +
-                            floor +
-                            "-" +
-                            i +
-                            ".webp)",
-                        }
-                      : undefined
-                  }
-                >
+                <span>
                   {r.name} · {r.area} m²
                 </span>
               </button>

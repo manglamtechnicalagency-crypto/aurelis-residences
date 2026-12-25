@@ -67,8 +67,7 @@ export const useTour = create<
         room: mode === "room" ? n : 0,
         amenity: mode === "amenity" ? n : 0,
       }));
-    if (preparation && get().ready && !get().failed)
-      preparation(mode, n, commit);
+    if (preparation && !get().failed) preparation(mode, n, commit);
     else commit();
   },
 }));

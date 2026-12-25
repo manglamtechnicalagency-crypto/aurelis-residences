@@ -57,7 +57,7 @@ export function SceneBlend({ composited }: { composited: boolean }) {
       )
         return;
       fx.elapsed = 0;
-      fx.duration = old.mode === "extract" ? 0.5 : 0.39;
+      fx.duration = old.mode === "extract" ? 0.34 : 0.3;
     });
     return () => {
       unsubscribe();
@@ -88,12 +88,12 @@ export function SceneBlend({ composited }: { composited: boolean }) {
     }
     if (
       s.mode === "building" ||
-      (s.mode === "extract" && motionState.slide < 32) ||
+      (s.mode === "extract" && motionState.progress < 0.88) ||
       matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return;
     // Copy only a settled outgoing view, or one frame at the end of the
-    // extraction. Frequent copies can force the integrated GPU to flush.
+    // approach. Frequent copies can force the integrated GPU to flush.
     if (
       motionState.moving &&
       (s.mode !== "extract" || fx.revision === s.revision)

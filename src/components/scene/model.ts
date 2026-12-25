@@ -260,9 +260,7 @@ export function model(maps: Surfaces, kit?: Collection) {
       sin: Math.sin(room.yaw),
     };
   }
-  let level = 0;
   const beginLevel = (n: number) => {
-    level = n;
     seed = n * 2371 + 29;
   };
   const batches = new Map<
@@ -272,7 +270,6 @@ export function model(maps: Surfaces, kit?: Collection) {
       finish: Finish;
       matrices: T.Matrix4[];
       colors: T.Color[];
-      ranges: Map<number, [number, number]>;
     }
   >();
   const cachedColors = new Map<string, T.Color>();
@@ -317,14 +314,8 @@ export function model(maps: Surfaces, kit?: Collection) {
         finish,
         matrices: [],
         colors: [],
-        ranges: new Map(),
       });
     const b = batches.get(id)!;
-    if (level) {
-      const r = b.ranges.get(level);
-      if (r) r[1]++;
-      else b.ranges.set(level, [b.colors.length, 1]);
-    }
     let tint = cachedColors.get(color);
     if (!tint) {
       tint = new T.Color(color);
@@ -425,13 +416,7 @@ export function model(maps: Surfaces, kit?: Collection) {
   function* finishSteps(): Generator<void, T.Group, void> {
     let complete = false;
     try {
-      for (const {
-        shape,
-        finish: f,
-        matrices,
-        colors,
-        ranges,
-      } of batches.values()) {
+      for (const { shape, finish: f, matrices, colors } of batches.values()) {
         const material = sharedMaterialFor(
           f,
           maps,
@@ -446,33 +431,6 @@ export function model(maps: Surfaces, kit?: Collection) {
           m.setMatrixAt(i, matrix);
           m.setColorAt(i, colors[i]);
         });
-        // Keep UV offsets and window variation attached to the original level
-        // while the translation column moves during extraction.
-        if (
-          [
-            "stone",
-            "walnut",
-            "oak",
-            "cloth",
-            "marble",
-            "rail",
-            "window",
-          ].includes(f)
-        ) {
-          const originZ = Float32Array.from(
-            matrices,
-            (matrix) => matrix.elements[14],
-          );
-          m.geometry.setAttribute(
-            "originZ",
-            new T.InstancedBufferAttribute(originZ, 1),
-          );
-        }
-        if (ranges.size) {
-          m.userData.ranges = ranges;
-          m.userData.base = m.instanceMatrix.array.slice();
-          m.instanceMatrix.setUsage(T.DynamicDrawUsage);
-        }
         m.receiveShadow = true;
         m.castShadow = ![
           "light",

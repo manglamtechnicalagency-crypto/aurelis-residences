@@ -1,5 +1,15 @@
 # Acceptance record
 
+## Floor transitions and responsive controls
+
+[Desktop](preview/desktop.jpg) · [Phone](preview/mobile.jpg) · [Floor 11](preview/plan.jpg) · [Living room](preview/room.jpg) · [Night](preview/night.jpg)
+
+- TypeScript, ESLint with zero warnings allowed, and the Next.js production export passed. The local development server passed all 17 Playwright tests in one run.
+- The suite checked all 20 apartment layouts and hit-tested 160 room markers. It also covered the guided tour, all seven amenities, the penthouse and roof, keyboard focus, graphics context recovery, the fallback gallery, and demo enquiry validation.
+- Touch emulation covered direct tower selection, pinch zoom and orientation changes, including 320 × 568 and 568 × 320 phones and a 768 × 1024 tablet. The compact laptop recovery check used 821 × 535 and four reported CPU cores.
+- A separate Chromium check on the local static export recorded 94 frames during a centre click on floor 11 at 1152 × 720. The centre of each frame was checked for darkening. Sampled frames showed the intact balcony and the dissolve into the furnished plan. The stationary pointer opened zero room previews. This check exposed an unwanted dark room preview in the first iteration, which was removed.
+- Testing used desktop Chromium with device emulation. Physical phones and Safari remain unverified. The production export was tested locally and has not been published.
+
 ## Waterfront and tower release
 
 [Live site](https://aurelis-residences.pages.dev/) · [Cloudflare Pages deployment](https://b033a192.aurelis-residences.pages.dev/) · [Desktop](desktop.jpg) · [Mobile](mobile.jpg) · [Evening](waterfront-night.jpg) · [Aerial](waterfront-aerial.jpg)

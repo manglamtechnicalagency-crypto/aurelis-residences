@@ -18,10 +18,9 @@ function pose(
   a: number,
   e: number,
   f = 39,
-  slide = 0,
   studio = 0,
 ) {
-  return { x, y, z, r, a, e, f, slide, studio };
+  return { x, y, z, r, a, e, f, studio };
 }
 const amenities = [
   pose(0, 3, 9, 14, 0, 0.015, 61),
@@ -81,7 +80,6 @@ export function CameraController() {
               spot.look,
               room === 7 ? 0.125 : room === 5 ? 0.275 : 0.15,
               (mobile ? 92 : 73) + (spot.run < 4 ? 9 : 0),
-              36,
             )
           : mode === "plan"
             ? pose(
@@ -97,7 +95,6 @@ export function CameraController() {
                 top ? 0 : 0.42,
                 top ? 1.569 : 0.88,
                 39,
-                36,
                 1,
               )
             : facade
@@ -125,7 +122,13 @@ export function CameraController() {
                   0.54,
                   mobile ? 0.142 : 0.103,
                 );
+    if (mode === "building" && !facade && mobile && size.width <= 480) {
+      // Leave a clear strip between the entrance and the touch controls.
+      target.y -= 3;
+    }
     if (mode === "amenity" && mobile) target.f += 16;
+    if (!useTour.getState().ready && mode !== "building" && mode !== "extract")
+      Object.assign(c, target);
     destination.current = target;
     const {
       mode: was,
@@ -139,10 +142,8 @@ export function CameraController() {
     const fromApartment = was === "plan" || was === "room";
     if (
       (mode === "room" && (was !== "room" || room !== prevRoom)) ||
-      (mode === "amenity" &&
-        was !== "building" &&
-        (was !== "amenity" || prevAmenity !== amenity)) ||
-      (fromApartment && mode === "building")
+      (mode === "amenity" && (was !== "amenity" || prevAmenity !== amenity)) ||
+      ((fromApartment || was === "amenity") && mode === "building")
     ) {
       Object.assign(c, target, {
         a: target.a + 0.075,
@@ -154,18 +155,20 @@ export function CameraController() {
       Object.assign(c, target, { r: target.r * 0.77, e: target.e - 0.19 });
     if (
       mode === "plan" &&
-      (was === "building" ||
+      (was === "extract" ||
+        was === "building" ||
         was === "amenity" ||
         (was === "plan" && prevFloor !== floor))
     ) {
       Object.assign(c, target, {
         y: target.y - 1.55 * Math.sign(floor - prevFloor),
-        r: target.r * 1.06,
+        e: was === "extract" ? target.e - 0.23 : target.e,
+        r: target.r * (was === "extract" ? 1.12 : 1.06),
       });
     }
-    if (mode === "extract" && fromApartment)
-      Object.assign(c, pose(0, y, 0, mobile ? 116 : 92, 0.79, 0.24));
-    if (mode === "building" && was === "extract") c.slide = 0;
+    if (mode === "extract" && was === "amenity")
+      Object.assign(c, pose(0, y, 0, mobile ? 116 : 92, 0.68, 0.18));
+    m.progress = 0;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     reduced.current = reduce;
     firstFrame.current = true;
@@ -173,26 +176,24 @@ export function CameraController() {
       paused: true,
       onComplete: () => {
         moving.current = false;
+        // Stay on the chosen storey until its furnished model is ready.
+        Object.assign(goal.current, c);
         if (mode === "extract") {
           visit("plan");
           return;
         }
-        Object.assign(goal.current, c);
         invalidate();
       },
     });
     tween.current = t;
     moving.current = true;
     if (mode === "extract") {
-      const a = c.a + shortest(0.53 - c.a);
-      const d = mobile ? 86 : 66;
+      // Approach from the visitor's side. Keep the shell intact and never
+      // fly through the building when arriving from the other facade.
+      const distance = mobile ? 63 : 41;
       t.to(c, {
-        ...pose(0, y, 0, d, a, 0.125, 40),
-        duration: floor === 20 ? 0.92 : 0.68,
-        ease: "sine.inOut",
-      }).to(c, {
-        ...pose(0, y + 1, 36, d * 0.74, a - 0.11, 0.585, 39, 36),
-        duration: 0.94,
+        ...pose(0, y + 1.2, 0, distance, c.a + 0.075, 0.045, 39),
+        duration: mobile ? 0.82 : 1.04,
         ease: "sine.inOut",
       });
     } else {
@@ -222,6 +223,7 @@ export function CameraController() {
     facade,
     revision,
     aspect,
+    size.width,
     size.height,
     visit,
     invalidate,
@@ -240,9 +242,9 @@ export function CameraController() {
         moving.current = false;
         // Dampen remaining travel while taking rotational input immediately.
         Object.assign(goal.current, current.current);
-        if (mode !== "building" || current.current.slide) {
-          const { x, y, z, slide, studio, r, f } = destination.current;
-          Object.assign(goal.current, { x, y, z, slide, studio, r, f });
+        if (mode !== "building") {
+          const { x, y, z, studio, r, f } = destination.current;
+          Object.assign(goal.current, { x, y, z, studio, r, f });
         }
       }
       invalidate();
@@ -364,7 +366,6 @@ export function CameraController() {
         "e",
         "f",
         "studio",
-        "slide",
       ] as const) {
         const goalValue = goal.current[key];
         if (c[key] === goalValue) continue;
@@ -383,7 +384,7 @@ export function CameraController() {
       }
     }
     m.moving = animating;
-    m.slide = c.slide;
+    if (mode === "extract") m.progress = tween.current?.progress() ?? 1;
     m.studio = c.studio;
     m.heading = c.a;
     // Rise above foreground roofs during orbit. Keep the user's pitch so

@@ -34,7 +34,7 @@ async function rotate(page: Page) {
   await page.mouse.up();
   await expect.poll(heading).not.toBe(before);
 }
-test("orbit, zoom, lighting, raycast, extraction, hotspots and interiors", async ({
+test("orbit, zoom, lighting, raycast, floor focus, hotspots and interiors", async ({
   page,
 }) => {
   await ready(page);
@@ -54,8 +54,10 @@ test("orbit, zoom, lighting, raycast, extraction, hotspots and interiors", async
   await expect(page.locator(".hover")).toContainText("Floor");
   await page.mouse.click(680, 409);
   await mode(page, "extract");
+  await expect(page.locator(".hover, .status.glass")).toHaveCount(0);
   await mode(page, "plan");
   await expect(page.locator(".spot")).toHaveCount(8);
+  await expect(page.locator(".spot span:visible")).toHaveCount(0);
   await button(page, "Top-down view").click();
   await button(page, "Isometric view").click();
   const living = button(page, "Living room");
