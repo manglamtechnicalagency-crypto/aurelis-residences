@@ -1,67 +1,159 @@
-# Aurelis Residences
+<div align="center">
 
-A full-screen architectural showroom built with Next.js App Router, strict TypeScript, React Three Fiber, Drei, Three.js, GSAP, Motion, Zustand and Tailwind. The enquiry flow uses a Radix dialog, a local shadcn-style button, React Hook Form and Zod.
+# AURELIS RESIDENCES
 
-**Demonstration property.** The design, Dubai Harbour setting, identity, floor schedule, dimensions and room details are fictional. The supplied assets are original procedural models and generated textures. They illustrate the experience and are unsuitable for verifying actual dimensions, views or finishes.
+### An immersive 3D architectural showroom
 
-[Desktop preview](docs/preview/desktop.jpg) · [Mobile](docs/preview/mobile.jpg) · [Living room](docs/preview/room.jpg) · [Pool](public/images/amenity4.webp) · [Floor plan](docs/preview/plan.jpg) · [Night view](docs/preview/night.jpg) · [Asset guide](docs/assets.md) · [Test results](docs/validation.md)
+Explore a conceptual waterfront residence through real-time interactive architecture, furnished floor plans, room-level tours and cinematic lighting.
 
-## Run
+[**Launch live experience**](https://aurelis-residences.pages.dev/) · [**Explore floor 1**](https://aurelis-residences.pages.dev/?floor=1) · [**View penthouse**](https://aurelis-residences.pages.dev/?start=penthouse) · [**Manglam Technical Agency**](https://manglamtechnicalagency.com/)
 
-Use Node.js 22.13+ or a compatible newer release. The checked installation used Node 26.15.1 and npm 12.0.2 on Windows. In PowerShell, substitute `npm.cmd` and `npx.cmd` if the local execution policy blocks command shims.
+<img src="docs/preview/desktop.jpg" alt="Aurelis Residences interactive architectural showroom, desktop view" width="900" />
 
-```sh
+</div>
+
+> **Concept project:** Aurelis Residences is a fictional architectural demonstration inspired by Dubai Harbour. The property, layouts, dimensions, materials and surroundings illustrate a digital experience, not an actual development or verified property specification.
+
+## Project overview
+
+Aurelis Residences transforms a conventional real-estate brochure into an interactive 3D property experience. Visitors can explore the tower, select a residence, examine its furnished plan, enter individual rooms, discover amenities and review a demonstration viewing enquiry.
+
+| Experience | What visitors can explore |
+| --- | --- |
+| **20 residence floors** | Distinct furnished architectural layouts, connected to a selectable tower façade. |
+| **160 room and terrace destinations** | Room-level viewpoints, an interactive room map and direct navigation between spaces. |
+| **7 amenity experiences** | Entrance, reception, porte-cochère, garden, swimming pool, wellness centre and rooftop lounge. |
+| **Penthouse and rooftop** | Separate selection targets, floor plans and direct navigation. |
+| **Dynamic atmosphere** | Seven lighting presets from sunrise to night, camera transitions and guided tours. |
+| **Accessible navigation** | Touch, keyboard, reduced-motion support and a static fallback when WebGL is unavailable. |
+
+## Visual walkthrough
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/preview/plan.jpg" alt="Furnished architectural floor plan" width="420" /><br /><b>Interactive floor plans</b></td>
+    <td width="50%"><img src="docs/preview/room.jpg" alt="Interior living room viewpoint" width="420" /><br /><b>Room-level exploration</b></td>
+  </tr>
+  <tr>
+    <td><img src="public/images/amenity4.webp" alt="Swimming pool architectural concept" width="420" /><br /><b>Amenity environments</b></td>
+    <td><img src="docs/preview/night.jpg" alt="Aurelis at night" width="420" /><br /><b>Dynamic lighting</b></td>
+  </tr>
+</table>
+
+[Desktop preview](docs/preview/desktop.jpg) · [Mobile preview](docs/preview/mobile.jpg) · [Asset guide](docs/assets.md) · [QA and validation history](docs/validation.md)
+
+## Technology stack
+
+| Area | Technology |
+| --- | --- |
+| Application | Next.js App Router · React · strict TypeScript |
+| Real-time 3D | React Three Fiber · Drei · Three.js · WebGL |
+| Animation | GSAP · Motion |
+| UI and state | Tailwind CSS · Radix UI · Zustand · Lucide |
+| Enquiry validation | React Hook Form · Zod |
+| Assets | Procedural geometry · bundled Blender GLB collection · local WebP textures |
+| Testing and hosting | Playwright · ESLint · TypeScript · Cloudflare Pages |
+
+## Getting started
+
+**Requirements:** Node.js 22.13 or later and npm.
+
+```bash
+git clone https://github.com/manglamtechnicalagency-crypto/aurelis-residences.git
+cd aurelis-residences
 npm ci
 npm run dev -- --port 3100
 ```
 
-Open [the showroom](http://localhost:3100). The demo works without network calls to third-party services or any API credentials. Drag to orbit, use the wheel or pinch to zoom, and click a level to open its furnished 3D plan. Explore floors also lists the ground and rooftop destinations. The sidebar switches between facade and overview or between plan projections. The time slider changes the lighting. In a room, drag to look around or choose a neighbouring room. Use Demo to see property details and reduce rendering quality.
+Open [http://localhost:3100](http://localhost:3100). The demonstration works without third-party API credentials.
 
-## Configure
+On Windows, use `npm.cmd` or `npx.cmd` if PowerShell blocks the command shims.
 
-- Edit `src/data/property.ts` for branding and property metadata. The twenty furnished layouts live in `src/data/residences.ts`. Each split divides a bay in metres along X or Z. Walls, openings, furniture placement, room areas, camera positions, lights and the floor picker use these same dimensions.
-- Copy `.env.example` to `.env.local` for local configuration. Set `NEXT_PUBLIC_SITE_URL` to the canonical origin before building. The default is `https://aurelis-residences.pages.dev`.
-- To enable notifications set `RESEND_API_KEY`, `VIEWING_FROM` (verified sender) and `VIEWING_TO` (sales inbox) on the server and restart. Keep them out of client variables. In a Node deployment, the server checks fields and the floor/type combination before sending plain text. A successful provider response with an ID indicates a submitted request, with the actual viewing date still pending confirmation.
-- With any of those three settings absent, GET `/api/enquiries` reports demo mode. Valid POSTs return `sent: false` and `demo: true` without storing or mailing the submission. The client shows that distinction. There is no database or WhatsApp dependency.
+### Explore the experience
 
-### Exploring the residences
+- Drag to orbit the tower, and use the mouse wheel or pinch gesture to zoom.
+- Select a floor on the building or through **Explore floors** to enter a furnished plan.
+- Switch projections, open a room, and use the room map to jump between spaces.
+- Use the time slider, Orbit button and Play tour to explore the building at different times.
+- Double-click or double-tap a room detail to centre and magnify it; use Reset camera to restore the view.
+- Arrow keys navigate floors or room viewpoints; Escape exits the current view or stops playback.
+- Use reduced-motion and reduced-graphics options when appropriate.
 
-Use [floor 1](http://localhost:3100/?floor=1), [floor 13](http://localhost:3100/?floor=13) or any `?floor=1` through `?floor=20` link. Select a level on the tower to bring the camera to its balcony. The tower stays intact while the furnished 3D plan loads. A gold edge marks the chosen level. On a phone you can also tap Explore floors for a larger target. In a plan, ↑ and ↓ change floors and retain the top-down projection. In a room, ← and → move between viewpoints. Escape stops playback, returns to the floor, or returns to the tower.
+**Direct links:** [Floor 1](https://aurelis-residences.pages.dev/?floor=1) · [Floor 13](https://aurelis-residences.pages.dev/?floor=13) · [Penthouse](https://aurelis-residences.pages.dev/?start=penthouse) · [Rooftop](https://aurelis-residences.pages.dev/?start=rooftop)
 
-Play tour moves through eight views. Opening a panel interrupts playback until the panel closes. Dragging or zooming hands control back to the visitor. The separate Orbit button rotates the tower. The reduced-motion preference skips camera flights and the room sweep. Open Explore rooms or All amenities for image previews. On compact touchscreens these menus open as bottom sheets.
+## Project architecture
 
-Inside a room, double-click or double-tap a detail to centre and magnify it. Repeat to return to the original field of view. Reset camera also restores the starting direction. Room map shows the eight spaces on the current floor. The gold room follows your position and the arrow follows your gaze. Select any space to jump there. The map starts collapsed on small or touch-only screens.
+```text
+aurelis-residences/
+├── src/
+│   ├── app/                 # Routes, metadata and enquiry API
+│   ├── components/          # Showroom interface and scene controls
+│   │   └── scene/           # Three.js geometry, materials and rendering
+│   └── data/
+│       ├── property.ts      # Branding, property metadata, amenities
+│       └── residences.ts   # Twenty furnished layout definitions
+├── public/
+│   ├── images/              # Local views and WebGL fallback gallery
+│   ├── materials/           # Real-time architectural materials
+│   └── models/              # GLB collection and optional assets
+├── scripts/                 # Asset generation and inspection tools
+├── tests/e2e/               # Playwright acceptance checks
+└── docs/                    # Preview images, asset guide and QA records
+```
 
-The renderer supersamples stationary views where the pixel budget allows. During turns it draws slightly beyond the screen edges and reuses the result while the new view stays inside that area. Changes in lighting, viewpoint or zoom that need more detail trigger a fresh render. Sustained slow frames on high-density screens can lower the canvas resolution once per room visit. The full offscreen buffer stays available for stationary detail. The reduced graphics option in Demo bypasses this pass and dynamic shadows.
+The architectural layout data drives walls, openings, room dimensions, furniture placement, camera destinations and floor selectors. Optional GLB, HDR and panorama assets can be supplied through the asset manifest in `src/data/property.ts`. See the [asset guide](docs/assets.md) for formats, coordinate conventions and Blender regeneration.
 
-Open [floor 20](http://localhost:3100/?start=penthouse) for the furnished penthouse or [the rooftop lounge](http://localhost:3100/?start=rooftop) to see the terrace. The roof and penthouse have separate click targets on the tower. Use Rooftop from the penthouse plan or Floor 20 from the roof to switch directly between them. Both destinations also appear in Explore floors.
+### Rendering and responsive design
 
-## Build and test
+The experience uses instanced geometry, reusable textures and adaptive rendering to balance visual fidelity with browser performance. The reduced-graphics mode limits expensive effects; a local gallery provides an alternative to real-time WebGL. Performance varies by device, GPU and browser, and a universal frame-rate guarantee is not made.
 
-```sh
+## Enquiry configuration
+
+Copy `.env.example` to `.env.local` for local configuration.
+
+| Variable | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | Canonical website origin; defaults to the Cloudflare Pages address. |
+| `AURELIS_SERVER` | Enable the Node deployment when set to `true` for both build and start. |
+| `RESEND_API_KEY` | Server-side email provider credential. |
+| `VIEWING_FROM` | Verified sender address. |
+| `VIEWING_TO` | Sales enquiry inbox. |
+
+The static Cloudflare showcase uses **demo enquiries** and does not send or store a viewing request. Real email notifications require a Node deployment with all three email settings configured. A successful submission is not a confirmed appointment.
+
+Keep credentials server-side and out of version control.
+
+## Build and quality assurance
+
+Run the development server on port 3100 in a separate terminal, then:
+
+```bash
 npm run check
 npm run lint
+npx playwright install chromium
 npm test
 npm run build
 ```
 
-Run the browser suite with the development server running on port 3100. To use a different port, set `BASE_URL` before running the tests.
+For a different server address, set `BASE_URL` before running tests. See [QA and validation history](docs/validation.md) for the recorded browser coverage, room and floor checks, performance measurements and limitations.
 
-To run the mobile navigation and camera checks with Playwright WebKit in PowerShell, use the following commands. The multi-touch pinch test uses Chromium's input protocol and runs in the default suite.
+The repository documents desktop Chromium and emulated touch testing. Physical phone and native Safari performance require additional verification.
 
-```powershell
-npx playwright install webkit
-$env:TOUR_BROWSER='webkit'
-npx playwright test tests/e2e/mobile-qa.spec.ts tests/e2e/room-map.spec.ts
-Remove-Item Env:TOUR_BROWSER
+## Deployment
+
+The default production build exports static files into `out/` for Cloudflare Pages. A separate Node deployment is required for server-side enquiry delivery.
+
+```bash
+npm run build
+npx wrangler pages deploy out --project-name=aurelis-residences --branch=preview
 ```
 
-```powershell
-npx playwright install chromium
-$env:BASE_URL='http://localhost:3000'
-npm test
-```
+Validate the preview before releasing to production. The preview command requires authorized Cloudflare access and does not modify the production branch.
 
-The build exports static files into `out/` for Cloudflare Pages. The deployed showcase validates demo enquiries locally. For a Node deployment with a POST handler, set `AURELIS_SERVER=true` for both the build and start commands. Keep sales credentials out of static builds.
+**Live showcase:** [aurelis-residences.pages.dev](https://aurelis-residences.pages.dev/)
 
-Development credit [Manglam Technical Agency](https://manglamtechnicalagency.com).
+---
+
+**Designed and developed by [Manglam Technical Agency](https://manglamtechnicalagency.com/)**
+
+An original demonstration of interactive real-estate experiences, modern web engineering and architectural visualization.
