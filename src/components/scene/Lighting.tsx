@@ -59,6 +59,7 @@ export function Lighting({ map }: { map: T.Texture }) {
       daylight: { value: 0 },
       glow: { value: 0 },
       coast: { value: 0 },
+      roomHorizon: { value: 0 },
     }),
     [map],
   );
@@ -78,7 +79,8 @@ export function Lighting({ map }: { map: T.Texture }) {
       j = Math.min(6, i + 1),
       f = v - i,
       night = Math.max(0, v - 2) / 4;
-    if (Math.abs(time - v) > 0.001) invalidate();
+    m.lightChanging = Math.abs(time - v) > 0.001;
+    if (m.lightChanging) invalidate();
     // Reuse the exterior shadow map throughout camera-only changes.
     const cached = previous.current;
     const change =
@@ -103,9 +105,9 @@ export function Lighting({ map }: { map: T.Texture }) {
     const u = skyRef.current!.uniforms;
     u.aspect.value = size.width / size.height;
     u.tint.value.copy(sky[i]).lerp(sky[j], f);
-    u.shift.value = (m.heading - 0.59) / Math.PI - (mode === "room" ? 0.1 : 0);
-    u.pitch.value =
-      (m.pitch - 0.028) * 0.3 + (mode === "room" ? 0.066 + floor * 0.004 : 0);
+    u.shift.value = (m.heading - 0.59) / Math.PI;
+    u.pitch.value = (m.pitch - 0.028) * 0.3;
+    u.roomHorizon.value = mode === "room" ? 0.442 - floor * 0.004 : 0;
     u.blend.value = m.studio;
     u.coast.value = interior ? 0 : 1;
     u.daylight.value = Math.max(0, 1 - Math.abs(v - 1.65) / 1.35);
@@ -221,13 +223,13 @@ export function Lighting({ map }: { map: T.Texture }) {
       />
       <pointLight ref={practical} intensity={0} color="#ffce99" distance={6} />
       <pointLight ref={bulb} color="#ffbb76" distance={16} />
-      <mesh frustumCulled={false} renderOrder={-1000}>
+      <mesh frustumCulled={false} renderOrder={1000}>
         <planeGeometry args={[2, 2]} />
         <shaderMaterial
           ref={skyRef}
           uniforms={uniforms}
           depthWrite={false}
-          depthTest={false}
+          depthTest
           vertexShader={`varying vec2 v;
  varying vec3 ray;
  void main(){
@@ -237,7 +239,7 @@ export function Lighting({ map }: { map: T.Texture }) {
  }`}
           fragmentShader={`
  varying vec2 v;varying vec3 ray;
- uniform sampler2D picture;uniform vec3 tint;uniform float aspect,shift,pitch,blend,night,coast,daylight,glow;
+ uniform sampler2D picture;uniform vec3 tint;uniform float aspect,shift,pitch,blend,night,coast,daylight,glow,roomHorizon;
  float hash(vec2 p){
    vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
    q+=dot(q,q.yzx+33.33);
@@ -252,6 +254,13 @@ export function Lighting({ map }: { map: T.Texture }) {
  vec2 p=vec2((v.x-.5)*min(.99,aspect*.5)+.5+shift,v.y*.98+.01-pitch);
  p.x=1.-abs(mod(p.x,2.)-1.);
  vec3 view=normalize(ray);
+ // Anchor the view through each window to world directions. It must not
+ // slide when the lens changes or a wider view is used during a turn.
+ if(roomHorizon>0.){
+   float heading=atan(-view.x,-view.z);
+   p.x=1.-abs(mod(.4+(heading-.59)/3.141593,2.)-1.);
+   p.y=roomHorizon+.46*asin(clamp(view.y,-1.,1.));
+ }
  // Project the harbour below the skyline onto the same sea level as
  // the pontoons. Use world coordinates so ripples stay put during orbit.
  if(coast>.5){

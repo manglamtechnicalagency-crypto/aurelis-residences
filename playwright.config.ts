@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+const webkit = process.env.TOUR_BROWSER === "webkit";
 export default defineConfig({
   testDir: "tests",
   workers: 1,
@@ -8,10 +9,13 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL || "http://localhost:3100",
     viewport: { width: 1366, height: 820 },
-    launchOptions: {
-      channel: "chromium",
-      args: ["--enable-unsafe-swiftshader"],
-    },
+    browserName: webkit ? "webkit" : "chromium",
+    launchOptions: webkit
+      ? {}
+      : {
+          channel: "chromium",
+          args: ["--enable-unsafe-swiftshader"],
+        },
     screenshot: "only-on-failure",
   },
 });

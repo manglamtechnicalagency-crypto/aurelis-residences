@@ -1,5 +1,12 @@
 # Acceptance record
 
+## Room camera and mobile checks
+
+- The production export passed 20 Chromium and layout tests. Five desktop and mobile checks also passed with Playwright WebKit 27.2 on Windows. The Chromium-only pinch test verified that two fingers zoom the room, the page scale stays at 1 and reset restores the centre crop.
+- Checked the camera projection against Three.js at nine screen locations. Changing rooms, changing viewport dimensions, zooming in beyond the detail limit or turning past the rendered border forces a fresh view.
+- In a local 390 × 664, 3× emulated viewport on floor 11, a scripted sweep combining pointer movement and wheel zoom increased Chromium frame cadence from approximately 33 to 57 FPS. Windows WebKit remained slow at roughly 7–8 FPS, previously 6 FPS. These are requestAnimationFrame samples from this machine. They do not establish native Safari or phone performance.
+- No physical phone or Apple Safari session was available. The Android 16 emulator became unresponsive during Chrome first-run setup and produced no usable site measurements.
+
 ## Interior rendering and room map
 
 - TypeScript, ESLint with zero warnings allowed and the production export passed. All 17 applicable tests passed on the static export. Both server enquiry tests passed on the local Next server.

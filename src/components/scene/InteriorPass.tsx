@@ -3,6 +3,7 @@ import * as T from "three";
 import { useLayoutEffect, useRef } from "react";
 import { motionState } from "./motionState";
 import { renderRatio } from "./resolution";
+import { RoomView } from "./RoomView";
 import { useTour } from "@/stores/experience";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 
@@ -11,6 +12,7 @@ export let colorTarget: T.WebGLRenderTarget | null = null;
 // Depth-only spiral obscurance. The original PBR render and the depth buffer
 // share one pass. No extra draws of the furniture or normal prepass are needed.
 function setup() {
+  const room = new RoomView();
   const target = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     samples: 0,
@@ -26,6 +28,7 @@ function setup() {
     aoStrength: { value: 0 },
     exterior: { value: 0 },
     footprint: { value: 1 },
+    lookup: { value: room.lookup },
   };
   const material = new T.ShaderMaterial({
     uniforms,
@@ -37,6 +40,7 @@ function setup() {
  varying vec2 st;
  uniform sampler2D image,depth;
  uniform mat4 invProj; uniform vec2 pixels,region;
+ uniform mat3 lookup;
  uniform float lens,aoStrength,exterior,footprint;
  vec2 bounded(vec2 uv){return clamp(uv,pixels*.5,region-pixels*.5);}
  vec3 pos(vec2 uv){
@@ -52,7 +56,8 @@ function setup() {
    return abs(a.z)<abs(b.z)?a:b;
  }
  void main(){
- vec2 uv=st*region;
+ vec3 ray=lookup*vec3(st*2.-1.,1.);
+ vec2 uv=(ray.xy/ray.z*.5+.5)*region;
  vec3 c=color(uv);
  // Resolve the actual destination pixel footprint in linear colour. A
  // centre sample alone skips fine upholstery and rails at fractional DPR.
@@ -111,6 +116,7 @@ function setup() {
   const quad = new FullScreenQuad(material);
   return {
     target,
+    room,
     uniforms,
     quad,
     dispose() {
@@ -173,35 +179,61 @@ export function InteriorPass() {
     }
     const resolve = state.quiet >= 2;
     if (!resolve) invalidate();
-    const { target, quad, uniforms: u } = pass;
+    const { target, quad, room, uniforms: u } = pass;
     const fullW = gl.domElement.width,
       fullH = gl.domElement.height;
     if (!fullW || !fullH) return;
     // Resize only with actual canvas size. Adaptive resolution uses a viewport
     // within the existing buffer and so never allocates during camera motion.
     // Supersample at rest. Keep both modes in one allocation.
-    const detail = Math.max(
-      1,
-      renderRatio(size.width, size.height) / gl.getPixelRatio(),
-    );
-    const storageW = Math.round(fullW * detail),
-      storageH = Math.round(fullH * detail);
-    target.setSize(storageW, storageH);
-    const w = resolve ? storageW : Math.max(1, Math.round(fullW * state.scale));
-    const h = resolve ? storageH : Math.max(1, Math.round(fullH * state.scale));
+    const ratio = renderRatio(size.width, size.height);
+    const storageW = Math.max(fullW, Math.round(size.width * ratio)),
+      storageH = Math.max(fullH, Math.round(size.height * ratio));
+    if (target.width !== storageW || target.height !== storageH) {
+      target.setSize(storageW, storageH);
+      room.reset();
+    }
+    const turning =
+      tour.mode === "room" &&
+      !resolve &&
+      !motionState.lightChanging &&
+      !tour.preparing &&
+      !gl.shadowMap.needsUpdate;
+    // Draw a little beyond the edges during a turn. On 1x displays the
+    // extra pixels come from the space reserved for supersampling at rest.
+    const margin = turning ? 1.18 : 1;
+    const scale = turning
+      ? Math.max(margin / gl.getPixelRatio(), 1)
+      : state.scale;
+    const w = resolve
+      ? storageW
+      : Math.min(storageW, Math.max(1, Math.round(fullW * scale)));
+    const h = resolve
+      ? storageH
+      : Math.min(storageH, Math.max(1, Math.round(fullH * scale)));
+    if (turning && room.reuse(camera, tour.revision, w, h)) {
+      quad.render(gl);
+      return;
+    }
+    if (!turning) room.reset();
     target.viewport.set(0, 0, w, h);
     target.scissor.set(0, 0, w, h);
     target.scissorTest = true;
     u.region.value.set(w / storageW, h / storageH);
     u.pixels.value.set(1 / storageW, 1 / storageH);
     u.exterior.value = exterior ? 1 : 0;
-    u.footprint.value = w / fullW;
+    u.footprint.value = w / fullW / margin;
     u.lens.value = camera.projectionMatrix.elements[5] * h * 0.5;
     u.invProj.value.copy(camera.projectionMatrixInverse);
     u.aoStrength.value = !resolve ? 0 : apartment ? 0.86 : exterior ? 0.83 : 0;
-    gl.setRenderTarget(target);
-    gl.render(scene, camera);
-    gl.setRenderTarget(null);
+    if (turning) room.capture(camera, tour.revision, w, h, margin);
+    try {
+      gl.setRenderTarget(target);
+      gl.render(scene, camera);
+    } finally {
+      gl.setRenderTarget(null);
+      if (turning) room.restore(camera);
+    }
     quad.render(gl);
   }, 1);
   return null;

@@ -41,7 +41,7 @@ export function CameraController() {
   const goal = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
   const destination = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
   const moving = useRef(false);
-  const prior = useRef({ mode, floor, room, amenity });
+  const prior = useRef({ mode, floor, room, amenity, revision: -1 });
   const tourTime = useRef(0);
   const playing = useTour((s) => s.playing);
   const panel = useTour((s) => s.panel);
@@ -67,7 +67,6 @@ export function CameraController() {
     const mobile = aspect < 0.85;
     const compact = size.height <= 530 && aspect > 1;
     const spot = plan.rooms[room];
-    tourTime.current = 0;
     const target =
       mode === "amenity"
         ? { ...amenities[amenity] }
@@ -127,6 +126,17 @@ export function CameraController() {
       target.y -= 3;
     }
     if (mode === "amenity" && mobile) target.f += 16;
+    // Mobile browser chrome and rotation resize the canvas. Keep the
+    // visitor's direction and relative zoom instead of replaying entry.
+    if (mode === "room" && revision === prior.current.revision) {
+      c.f = clamp((c.f * target.f) / destination.current.f, 34, 102);
+      Object.assign(goal.current, c);
+      destination.current = target;
+      moving.current = false;
+      invalidate();
+      return;
+    }
+    tourTime.current = 0;
     if (!useTour.getState().ready && mode !== "building" && mode !== "extract")
       Object.assign(c, target);
     destination.current = target;
@@ -136,7 +146,7 @@ export function CameraController() {
       room: prevRoom,
       amenity: prevAmenity,
     } = prior.current;
-    prior.current = { mode, floor, room, amenity };
+    prior.current = { mode, floor, room, amenity, revision };
     // Keep large changes of scene clear of ceilings, walls and the tower core.
     // The outgoing view is briefly retained by SceneBlend during these moves.
     const fromApartment = was === "plan" || was === "room";
@@ -311,7 +321,6 @@ export function CameraController() {
           return;
         press = tap = null;
       }
-      if (!halt()) return;
       next.set(ev.clientX, ev.clientY, 0);
       let other: Vector3 | undefined;
       for (const v of points.values())
@@ -319,9 +328,14 @@ export function CameraController() {
           other = v;
           break;
         }
-      if (other)
-        magnify(p.distanceTo(other) / Math.max(1, next.distanceTo(other)));
-      else {
+      if (other) {
+        // Coincident fingers have no useful scale and can cause a sudden
+        // jump to the closest zoom as one pointer crosses the other.
+        const from = p.distanceTo(other);
+        const to = next.distanceTo(other);
+        if (from >= 8 && to >= 8) magnify(from / to);
+      } else {
+        if (!halt()) return;
         const g = goal.current;
         const speed =
           mode === "room" ? Math.min(1, g.f / destination.current.f) : 1;
@@ -462,6 +476,9 @@ export function CameraController() {
       c.z + c.r * Math.cos(c.a) * Math.cos(pitch),
     );
     cam.lookAt(c.x, c.y, c.z);
+    // Orbit is only used to derive a direction indoors. Keep the viewpoint
+    // fixed so turning the head never shifts nearby surfaces sideways.
+    if (mode === "room") cam.position.set(c.x, c.y, c.z);
     // Give the cutaway enough depth precision to separate thin inlays
     // and stone finishes from the floor below at the widest plan zoom.
     cam.near =
