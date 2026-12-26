@@ -1,6 +1,7 @@
 import { SceneBlend } from "./SceneBlend";
 import { InteriorPass } from "./InteriorPass";
 import { MotionResolution } from "./MotionResolution";
+import { renderRatio } from "./resolution";
 import { maps, prepare, releaseWorldMaterials } from "./materials";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useGLTF, useTexture, useProgress } from "@react-three/drei";
@@ -80,13 +81,11 @@ function World() {
 }
 export default function Experience() {
   const low = useTour((s) => s.low),
-    mode = useTour((s) => s.mode),
     set = useTour((s) => s.set);
-  // Give the exterior its own pixel budget. Its repeated thin railings need
-  // more samples than broad interior surfaces, including in reduced quality.
+  // Share the canvas across views. Bound the cost of high-density screens
+  // without resizing the drawing buffer on every apartment transition.
   const [limits, setLimits] = useState({
     standard: 1,
-    exterior: 1,
     reduced: 1,
   });
   const progress = useProgress((s) => s.progress);
@@ -94,22 +93,12 @@ export default function Experience() {
     set({ progress: Math.round(progress) });
   }, [progress, set]);
   useEffect(() => {
-    if (navigator.hardwareConcurrency <= 4) set({ low: true });
+    if (navigator.hardwareConcurrency <= 2) set({ low: true });
     const check = () => {
-      const compact = Math.min(innerWidth, innerHeight) <= 820;
       const pixels = Math.max(1, innerWidth * innerHeight);
       const ratio = window.devicePixelRatio || 1;
       setLimits({
-        standard: Math.min(
-          ratio,
-          compact ? 1.65 : 1.75,
-          Math.sqrt((compact ? 2_000_000 : 3_650_000) / pixels),
-        ),
-        exterior: Math.min(
-          ratio,
-          compact ? 2.25 : 2,
-          Math.sqrt((compact ? 2_200_000 : 3_650_000) / pixels),
-        ),
+        standard: Math.min(ratio, renderRatio(innerWidth, innerHeight)),
         reduced: Math.min(ratio, 1.5, Math.sqrt(1_300_000 / pixels)),
       });
     };
@@ -130,15 +119,7 @@ export default function Experience() {
       <Canvas
         shadows="percentage"
         frameloop="demand"
-        dpr={
-          low
-            ? mode === "building" || mode === "extract" || mode === "amenity"
-              ? limits.reduced
-              : Math.min(1, limits.standard)
-            : mode === "building" || mode === "extract" || mode === "amenity"
-              ? limits.exterior
-              : limits.standard
-        }
+        dpr={low ? limits.reduced : limits.standard}
         camera={{ near: 0.025, far: 540 }}
         gl={{ antialias: true, toneMapping: T.ACESFilmicToneMapping }}
         onCreated={({ gl }) => {

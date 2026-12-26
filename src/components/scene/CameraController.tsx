@@ -33,7 +33,7 @@ const amenities = [
 ];
 const shortest = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 export function CameraController() {
-  const { gl, size, invalidate } = useThree();
+  const { gl, size, invalidate, camera } = useThree();
   const { mode, floor, room, amenity, top, facade, revision, visit, zoom } =
     useTour();
 
@@ -231,6 +231,31 @@ export function CameraController() {
   useLayoutEffect(() => {
     const el = gl.domElement,
       points = new Map<number, Vector3>();
+    let press: PointerEvent | null = null;
+    let tap: PointerEvent | null = null;
+    function inspect(ev: PointerEvent) {
+      if (!halt()) return;
+      const g = goal.current;
+      const normal = destination.current.f;
+      if (g.f < normal * 0.75) {
+        g.f = normal;
+        return;
+      }
+      // Use the camera's actual projection so the tapped detail stays
+      // centred even after dragging, pinching or changing orientation.
+      const bounds = el.getBoundingClientRect();
+      const ray = new Vector3(
+        ((ev.clientX - bounds.left) / bounds.width) * 2 - 1,
+        1 - ((ev.clientY - bounds.top) / bounds.height) * 2,
+        0,
+      )
+        .unproject(camera)
+        .sub(camera.position)
+        .normalize();
+      g.a += shortest(Math.atan2(-ray.x, -ray.z) - g.a);
+      g.e = clamp(-Math.asin(ray.y), -1.35, 1.36);
+      g.f = normal * 0.56;
+    }
     function halt() {
       if (mode === "extract") return false;
       if (useTour.getState().playing)
@@ -270,13 +295,23 @@ export function CameraController() {
       );
     }
     function down(ev: PointerEvent) {
+      press = mode === "room" && !points.size && ev.button === 0 ? ev : null;
+      if (!press) tap = null;
       el.setPointerCapture(ev.pointerId);
       points.set(ev.pointerId, new Vector3(ev.clientX, ev.clientY, 0));
     }
     const next = new Vector3();
     function move(ev: PointerEvent) {
       const p = points.get(ev.pointerId);
-      if (!p || !halt()) return;
+      if (!p) return;
+      if (press) {
+        if (
+          Math.hypot(ev.clientX - press.clientX, ev.clientY - press.clientY) < 4
+        )
+          return;
+        press = tap = null;
+      }
+      if (!halt()) return;
       next.set(ev.clientX, ev.clientY, 0);
       let other: Vector3 | undefined;
       for (const v of points.values())
@@ -288,9 +323,11 @@ export function CameraController() {
         magnify(p.distanceTo(other) / Math.max(1, next.distanceTo(other)));
       else {
         const g = goal.current;
-        g.a += (p.x - next.x) * 0.006;
+        const speed =
+          mode === "room" ? Math.min(1, g.f / destination.current.f) : 1;
+        g.a += (p.x - next.x) * 0.006 * speed;
         g.e = clamp(
-          g.e + (next.y - p.y) * 0.005,
+          g.e + (next.y - p.y) * 0.005 * speed,
           mode === "room"
             ? -1.35
             : mode === "building"
@@ -305,6 +342,21 @@ export function CameraController() {
     }
     const up = (ev: PointerEvent) => {
       points.delete(ev.pointerId);
+      if (
+        press &&
+        ev.type === "pointerup" &&
+        ev.timeStamp - press.timeStamp < 300
+      ) {
+        if (
+          tap &&
+          ev.timeStamp - tap.timeStamp < 350 &&
+          Math.hypot(ev.clientX - tap.clientX, ev.clientY - tap.clientY) < 30
+        ) {
+          inspect(ev);
+          tap = null;
+        } else tap = ev;
+      }
+      press = null;
     };
     el.addEventListener("wheel", wheel, { passive: false });
     el.addEventListener("pointerdown", down);
@@ -325,7 +377,7 @@ export function CameraController() {
       el.removeEventListener("lostpointercapture", up);
       window.removeEventListener("tourzoom", buttons);
     };
-  }, [gl, invalidate, mode, zoom]);
+  }, [gl, camera, invalidate, mode, room, zoom]);
   useFrame(({ camera }, dt) => {
     const cam = camera as PerspectiveCamera;
     const c = current.current;

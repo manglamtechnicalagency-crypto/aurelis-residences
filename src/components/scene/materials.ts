@@ -18,7 +18,7 @@ export function prepare(textures: T.Texture[] | T.Texture | Surfaces) {
   for (const tex of Object.values(textures)) {
     if (!(tex instanceof T.Texture)) continue;
     tex.colorSpace = T.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = tex.image.src.includes("/materials/") ? 8 : 4;
     if (tex.image.src.includes("/materials/"))
       tex.wrapS = tex.wrapT = T.MirroredRepeatWrapping;
     tex.needsUpdate = true;
@@ -50,7 +50,7 @@ function finishSurface(
   }[f];
   if (f === "cloth" || f === "stone" || f === "walnut") {
     mat.bumpMap = tex;
-    mat.bumpScale = f === "cloth" ? 0.00094 : 0.0019;
+    mat.bumpScale = f === "cloth" ? 0.00055 : 0.0015;
   }
   // Project in local metres. All instances keep the same weave and vein density.
   mat.onBeforeCompile = (s) => {

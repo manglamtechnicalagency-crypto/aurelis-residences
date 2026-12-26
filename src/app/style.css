@@ -1301,6 +1301,103 @@ main[data-mode="building"] .details p {
     gap: 6px;
   }
 }
+.back .map-toggle {
+  gap: 7px;
+  position: relative;
+}
+.map-toggle::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 16px;
+  border-left: 1px solid #fff4;
+}
+.map-toggle[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.room-map {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  width: 244px;
+  border: 1px solid #ffffff45;
+  background: #191f22f7;
+  border-radius: 16px;
+  padding: 13px;
+  box-shadow: 0 8px 28px #0002;
+  animation: reveal 0.2s both;
+}
+.map-rooms {
+  position: relative;
+  outline: 1px solid #efe4d099;
+}
+.back .map-rooms button {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #efe4d05c;
+  border-radius: 0;
+  background: #fff1;
+  color: #f5efe5;
+}
+.map-rooms button:hover,
+.map-rooms button:focus-visible {
+  background: #fff3;
+  z-index: 1;
+}
+.map-rooms button[aria-current] {
+  background: var(--gold);
+}
+.map-heading {
+  width: 16px;
+  height: 16px;
+  background: #292522;
+  clip-path: polygon(50% 0, 93% 98%, 50% 76%, 7% 98%);
+  transform: rotate(var(--heading));
+}
+.map-caption {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-top: 10px;
+}
+.map-caption span {
+  color: var(--gold);
+}
+@media (max-height: 700px) {
+  .room-map {
+    width: 218px;
+    padding: 10px;
+  }
+}
+@media (max-height: 640px) and (orientation: portrait) {
+  main:has(.room-map) .details > :not(.actions) {
+    visibility: hidden;
+  }
+}
+@media (max-height: 640px) and (orientation: landscape) {
+  .room-map {
+    top: 0;
+    left: max(calc(100% + 10px), min(52vw, 368px));
+    width: min(218px, 60vh, 32vw);
+    padding: 9px;
+  }
+  .map-caption {
+    margin-top: 6px;
+    font-size: 11px;
+  }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  main:has(.room-map) .clock {
+    visibility: hidden;
+  }
+}
+@media (max-width: 1050px) {
+  main[data-mode="room"] .drag {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

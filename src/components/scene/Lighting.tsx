@@ -41,7 +41,6 @@ export function Lighting({ map }: { map: T.Texture }) {
     mode: "",
     ready: false,
     floor: -1,
-    room: -1,
     low: false,
     amenity: -1,
     time: -1,
@@ -86,7 +85,6 @@ export function Lighting({ map }: { map: T.Texture }) {
       (interior && cached.ready !== ready) ||
       (cached.mode !== mode && mode !== "extract") ||
       (interior && cached.floor !== floor) ||
-      cached.room !== room ||
       cached.low !== low ||
       cached.amenity !== amenity ||
       Math.abs(cached.time - v) > 0.001;
@@ -97,7 +95,6 @@ export function Lighting({ map }: { map: T.Texture }) {
         mode,
         ready,
         floor,
-        room,
         low,
         amenity,
         time: v,
@@ -122,7 +119,7 @@ export function Lighting({ map }: { map: T.Texture }) {
       // movement of the time slider.
       if (
         !baked.current ||
-        (!m.moving &&
+        ((interior || !m.moving) &&
           !useTour.getState().preparing &&
           Math.abs(time - v) < 0.015)
       ) {

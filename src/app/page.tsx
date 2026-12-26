@@ -35,6 +35,7 @@ import {
   rooftopLevel,
 } from "@/data/property";
 import { Panel } from "@/components/interface/Panel";
+import { RoomMap } from "@/components/interface/RoomMap";
 const Experience = dynamic(() => import("@/components/scene/Experience"), {
   ssr: false,
 });
@@ -303,6 +304,7 @@ function Details() {
             <ArrowLeft size={16} />
             {inside ? "Floor plan" : "Building"}
           </button>
+          {inside && ready && <RoomMap />}
           {facility && amenity === 6 && (
             <button onClick={() => visit("extract", 20)}>
               Floor 20 <ArrowUpRight size={15} />
@@ -535,7 +537,9 @@ export default function Home() {
                 ? "Drag to rotate"
                 : mode === "plan"
                   ? "Select a room to enter"
-                  : "Drag to look around"}
+                  : mode === "room"
+                    ? "Drag to look · Double-click to zoom"
+                    : "Drag to look around"}
             </div>
           )}
         </>

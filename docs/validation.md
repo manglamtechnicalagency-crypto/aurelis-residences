@@ -1,5 +1,11 @@
 # Acceptance record
 
+## Interior rendering and room map
+
+- TypeScript, ESLint with zero warnings allowed and the production export passed. All 17 applicable tests passed on the static export. Both server enquiry tests passed on the local Next server.
+- On floor 11, a double-tap changed the camera heading and the settled WebGL pass rendered at 2560 × 1600 for a 1280 × 800 viewport. The target size varies with screen size, device pixel ratio and quality settings.
+- Chromium checks covered the map, keyboard navigation, camera reset, touch selection, portrait and landscape. Visual checks included 320 × 568, 568 × 320, 390 × 844, 1024 × 680 and 1280 × 800. Physical devices and Safari remain unverified.
+
 ## Floor transitions and responsive controls
 
 [Desktop](preview/desktop.jpg) · [Phone](preview/mobile.jpg) · [Floor 11](preview/plan.jpg) · [Living room](preview/room.jpg) · [Night](preview/night.jpg)

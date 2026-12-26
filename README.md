@@ -30,6 +30,10 @@ Use [floor 1](http://localhost:3100/?floor=1), [floor 13](http://localhost:3100/
 
 Play tour moves through eight views. Opening a panel interrupts playback until the panel closes. Dragging or zooming hands control back to the visitor. The separate Orbit button rotates the tower. The reduced-motion preference skips camera flights and the room sweep. Open Explore rooms or All amenities for image previews. On compact touchscreens these menus open as bottom sheets.
 
+Inside a room, double-click or double-tap a detail to centre and magnify it. Repeat to return to the original field of view. Reset camera also restores the starting direction. Room map shows the eight spaces on the current floor. The gold room follows your position and the arrow follows your gaze. Select any space to jump there. The map starts collapsed on small or touch-only screens.
+
+The renderer uses a shared pixel budget for the canvas and the high-resolution buffer. It supersamples stationary views where the budget allows. During sustained slow frames it reduces the interior viewport temporarily. The reduced graphics option in Demo bypasses the high-resolution pass and dynamic shadows.
+
 Open [floor 20](http://localhost:3100/?start=penthouse) for the furnished penthouse or [the rooftop lounge](http://localhost:3100/?start=rooftop) to see the terrace. The roof and penthouse have separate click targets on the tower. Use Rooftop from the penthouse plan or Floor 20 from the roof to switch directly between them. Both destinations also appear in Explore floors.
 
 ## Build and test

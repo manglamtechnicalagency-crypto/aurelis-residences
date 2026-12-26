@@ -20,7 +20,12 @@ export function MotionResolution({ composited }: { composited: boolean }) {
     const mode = useTour.getState().mode;
     const exterior =
       mode === "building" || mode === "extract" || mode === "amenity";
-    if (composited || exterior || current.current.equals(last.current)) {
+    if (
+      composited ||
+      exterior ||
+      viewport.dpr <= 1 ||
+      current.current.equals(last.current)
+    ) {
       if (++sample.stable >= 3 || composited) {
         if (sample.scaled) {
           gl.setPixelRatio(viewport.dpr);
@@ -34,7 +39,7 @@ export function MotionResolution({ composited }: { composited: boolean }) {
       else sample.slow = Math.max(0, sample.slow - 1);
       sample.stable = 0;
       if (!sample.scaled && sample.slow >= 3) {
-        gl.setPixelRatio(Math.max(0.6, viewport.dpr * 0.69));
+        gl.setPixelRatio(Math.max(1, viewport.dpr * 0.8));
         sample.scaled = true;
       }
     }

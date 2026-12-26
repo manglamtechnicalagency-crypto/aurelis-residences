@@ -2,6 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import * as T from "three";
 import { useLayoutEffect, useRef } from "react";
 import { motionState } from "./motionState";
+import { renderRatio } from "./resolution";
 import { useTour } from "@/stores/experience";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 
@@ -24,7 +25,7 @@ function setup() {
     region: { value: new T.Vector2(1, 1) },
     aoStrength: { value: 0 },
     exterior: { value: 0 },
-    softness: { value: 0 },
+    footprint: { value: 1 },
   };
   const material = new T.ShaderMaterial({
     uniforms,
@@ -36,7 +37,7 @@ function setup() {
  varying vec2 st;
  uniform sampler2D image,depth;
  uniform mat4 invProj; uniform vec2 pixels,region;
- uniform float lens,aoStrength,exterior,softness;
+ uniform float lens,aoStrength,exterior,footprint;
  vec2 bounded(vec2 uv){return clamp(uv,pixels*.5,region-pixels*.5);}
  vec3 pos(vec2 uv){
  vec4 p=invProj*vec4(uv*2.-1.,texture2D(depth,bounded(uv*region)).x*2.-1.,1.);
@@ -44,34 +45,49 @@ function setup() {
  }
  vec3 color(vec2 pt){return texture2D(image,bounded(pt)).rgb;}
  float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+ // Stay on the same surface at silhouettes. A derivative across the edge
+ // of a chair or window incorrectly darkens the resolved background.
+ vec3 neighbour(vec3 p,vec2 stepUV){
+   vec3 a=pos(st+stepUV)-p,b=p-pos(st-stepUV);
+   return abs(a.z)<abs(b.z)?a:b;
+ }
  void main(){
  vec2 uv=st*region;
  vec3 c=color(uv);
- // Preserve the fine balcony rails and facade lines in exterior views.
- if(exterior<.5){
+ // Resolve the actual destination pixel footprint in linear colour. A
+ // centre sample alone skips fine upholstery and rails at fractional DPR.
+ if(footprint>1.05){
+   vec2 q=pixels*(footprint*.25);
+   c=.25*(color(uv-q)+color(uv+q)+color(uv+vec2(q.x,-q.y))+color(uv+vec2(-q.x,q.y)));
+ }else if(exterior<.5 && footprint>.95){
    vec3 a=color(uv+vec2(-pixels.x,0.)),b=color(uv+vec2(pixels.x,0.));
    vec3 d0=color(uv-vec2(0.,pixels.y)),d1=color(uv+vec2(0.,pixels.y));
-   float edge=abs(luma(a)-luma(b))+abs(luma(d0)-luma(d1));
-   c=mix(c,(a+b+d0+d1)*.25,clamp(edge*.22+softness*.24,0.,.54));
+   // Filter along high-contrast diagonals, leaving fabric grain intact.
+   vec2 tangent=vec2(luma(d0)-luma(d1),luma(b)-luma(a));
+   float edge=length(tangent);
+   vec2 offset=pixels*.65*tangent/max(edge,.001);
+   c=mix(c,.5*(color(uv-offset)+color(uv+offset)),.65*smoothstep(.08,.32,edge));
  }
  float sceneDepth=texture2D(depth,bounded(uv)).x;
  if(aoStrength>.001 && sceneDepth<.999999){
  vec3 p=pos(st);
- vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+ vec2 stepUV=pixels/region;
+ vec3 n=normalize(cross(neighbour(p,vec2(stepUV.x,0.)),neighbour(p,vec2(0.,stepUV.y))));
  if(p.z> -380.){
  float reach=mix(.85,2.8,exterior);
  float rad=clamp(.87*reach*lens/(-p.z),5.,65.);
  float ao=0.;
  float t=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  vec2 d=vec2(cos(t),sin(t));
- for(int k=0;k<12;k++){
- float f=(float(k)+1.)/12.;
+ int taps=exterior>.5?12:20;
+ for(int k=0;k<taps;k++){
+ float f=(float(k)+1.)/float(taps);
  vec3 dif=pos(st+pixels/region*d*(1.3+rad*f*f))-p;
  float len=length(dif);
  ao+=max(0.,dot(n,dif)/(len+.0003)-.075)*(1.-smoothstep(.05,reach,len));
  d=mat2(-.7374,.67549,-.67549,-.7374)*d;
  }
- c*=exp(-ao*.215*aoStrength);
+ c*=exp(-ao*(2.58/float(taps))*aoStrength);
  // Restrict soft light spill to highlights without another blur pass.
  if(exterior>.5){
    vec3 glow=vec3(0.);
@@ -106,7 +122,7 @@ function setup() {
 }
 export function InteriorPass() {
   const resource = useRef<ReturnType<typeof setup> | null>(null);
-  const motion = useRef({ quiet: 0, scale: 0.72, slow: 0 });
+  const motion = useRef({ quiet: 0, scale: 1, slow: 0 });
   const lastView = useRef(new T.Matrix4());
   const currentView = useRef(new T.Matrix4());
   useLayoutEffect(() => {
@@ -119,13 +135,16 @@ export function InteriorPass() {
       pass.dispose();
     };
   }, []);
-  useFrame(({ gl, scene, camera, invalidate }, dt) => {
+  useFrame(({ gl, scene, camera, size, invalidate }, dt) => {
     const pass = resource.current;
     if (!pass) return;
     const state = motion.current;
     const tour = useTour.getState();
     const apartment = tour.mode === "plan" || tour.mode === "room";
-    const exterior = tour.mode === "building" || tour.mode === "amenity" || tour.mode === "extract";
+    const exterior =
+      tour.mode === "building" ||
+      tour.mode === "amenity" ||
+      tour.mode === "extract";
     // Wheel and pinch can move the camera in a single frame with reduced
     // motion enabled. Count these frames too, including FOV-only changes.
     currentView.current.multiplyMatrices(
@@ -139,38 +158,34 @@ export function InteriorPass() {
       !lastView.current.equals(currentView.current);
     lastView.current.copy(currentView.current);
     if (moving) {
-      if (state.quiet === 0 && dt > 0.034 && dt < 0.7) state.slow++;
-      else state.slow = Math.max(0, state.slow - 1);
+      if (!state.quiet && dt > 0.034 && dt < 0.7)
+        state.slow = Math.min(10, state.slow + 1);
+      else if (dt < 0.023) state.slow = Math.max(0, state.slow - 1);
       state.quiet = 0;
-      // The tower's narrow glass and balcony details need the full buffer
-      // while orbiting, especially on a high-density phone screen.
-      state.scale = exterior ? 1 : state.slow > 2 ? 0.56 : 0.72;
-    } else if (++state.quiet >= 3) {
+      // Start at native resolution. Shed samples only after sustained load,
+      // with a higher floor on 1x displays and hysteresis during a drag.
+      if (exterior || state.slow === 0) state.scale = 1;
+      else if (state.slow >= 4)
+        state.scale = gl.getPixelRatio() > 1.35 ? 0.76 : 0.88;
+    } else if (++state.quiet >= 2) {
       state.scale = 1;
       state.slow = 0;
     }
-    if (state.scale !== 1 || state.quiet === 3) invalidate();
+    const resolve = state.quiet >= 2;
+    if (!resolve) invalidate();
     const { target, quad, uniforms: u } = pass;
     const fullW = gl.domElement.width,
       fullH = gl.domElement.height;
     if (!fullW || !fullH) return;
     // Resize only with actual canvas size. Adaptive resolution uses a viewport
     // within the existing buffer and so never allocates during camera motion.
-    // Resolve balcony rails and fins from a larger buffer at rest.
-    // Keep the moving interior viewport small. Exterior views retain detail
-    // during camera motion, within the device's pixel budget.
-    const compact =
-      Math.min(gl.domElement.clientWidth, gl.domElement.clientHeight) <= 820;
+    // Supersample at rest. Keep both modes in one allocation.
     const detail = Math.max(
       1,
-      Math.min(
-        (compact ? 1.8 : 1.85) / gl.getPixelRatio(),
-        Math.sqrt((compact ? 2_000_000 : 3_650_000) / (fullW * fullH)),
-      ),
+      renderRatio(size.width, size.height) / gl.getPixelRatio(),
     );
     const storageW = Math.round(fullW * detail),
       storageH = Math.round(fullH * detail);
-    const resolve = state.scale === 1;
     target.setSize(storageW, storageH);
     const w = resolve ? storageW : Math.max(1, Math.round(fullW * state.scale));
     const h = resolve ? storageH : Math.max(1, Math.round(fullH * state.scale));
@@ -180,11 +195,10 @@ export function InteriorPass() {
     u.region.value.set(w / storageW, h / storageH);
     u.pixels.value.set(1 / storageW, 1 / storageH);
     u.exterior.value = exterior ? 1 : 0;
-    u.softness.value = exterior ? 0 : resolve ? detail - 1 : 0;
+    u.footprint.value = w / fullW;
     u.lens.value = camera.projectionMatrix.elements[5] * h * 0.5;
     u.invProj.value.copy(camera.projectionMatrixInverse);
-    u.aoStrength.value =
-      state.quiet < 3 ? 0 : apartment ? 1 : exterior ? 0.83 : 0;
+    u.aoStrength.value = !resolve ? 0 : apartment ? 0.86 : exterior ? 0.83 : 0;
     gl.setRenderTarget(target);
     gl.render(scene, camera);
     gl.setRenderTarget(null);
