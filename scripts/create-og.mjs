@@ -26,8 +26,7 @@ const overlay = Buffer.from(`
 </svg>`);
 
 await sharp("public/images/building.webp")
-  .extract({ left: 0, top: 72, width: 1440, height: 756 })
-  .resize(1200, 630, { fit: "fill" })
+  .resize(1200, 630, { fit: "cover", position: "centre" })
   .composite([{ input: overlay }])
   .jpeg({ quality: 91, mozjpeg: true })
   .toFile("public/images/og-aurelis.jpg");

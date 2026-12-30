@@ -211,8 +211,8 @@ export function Panel() {
                   className="preview"
                   unoptimized
                   alt=""
-                  width={82}
-                  height={56}
+                  width={112}
+                  height={76}
                   src={"/images/floors/" + floor + "-" + i + ".webp"}
                 />
                 <span>{r.name}</span>
@@ -234,8 +234,8 @@ export function Panel() {
                   className="preview"
                   unoptimized
                   alt=""
-                  width={82}
-                  height={56}
+                  width={112}
+                  height={76}
                   src={"/images/amenity" + i + ".webp"}
                 />
                 <span>{name}</span>
