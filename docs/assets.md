@@ -5,7 +5,7 @@ The active canvas builds the exterior, apartments and amenities in `src/componen
 ## Local files
 
 - `public/images/harbour.webp` supplies the backdrop. The shader scrolls and mirrors its edges during orbit. It is an illustrative skyline, not a surveyed site panorama. `environment.ts` derives a half-float reflection probe with a synthetic sun. `glass.webp` appears on window panes. The garden uses crossed alpha-tested tree planes. [Generation prompts](image-prompts.md) document these three maps.
-- `building.webp`, `plan.webp`, `penthouse.webp`, `amenity0–6.webp`, `room0–7.webp` and `suite0–7.webp` are WebP renders of this scene. Run `node scripts/inspect.mjs assets` against the development server on port 3100 to regenerate them. That command overwrites the render set and creates desktop, cutaway and mobile screenshots in the root. Refresh approved screenshots in docs after inspection.
+- `building.webp`, `plan.webp`, `penthouse.webp`, `amenity0–6.webp`, `room0–7.webp` and `suite0–7.webp` are WebP renders of this scene. Run `node scripts/inspect.mjs assets` against the development server on port 3100 to regenerate them at 1440 × 900 with higher WebP quality. That command overwrites the render set and creates desktop, cutaway and mobile screenshots in the root. Refresh approved screenshots in docs after inspection.
 - Bundled fonts use Fontsource packages. Font licenses ship in the corresponding node_modules packages. Use licensed replacements for release.
 
 ## Real-time finishes
@@ -31,7 +31,7 @@ Each unit is a metre. Export Y-up glTF 2.0 with applied transforms and physicall
 
 The live apartments use six original pieces in `public/models/collection.glb`. Run `blender --background --factory-startup --python scripts/collection.py` to regenerate them in Blender 4.5, or run the script with the matching bpy Python package. The exported meshes have unit bounds. The showroom applies the material, orientation and size of each instance. Keep the object names crescent, club, pebble, halo, arch and lantern when editing the kit.
 
-Run `node scripts/gallery.mjs` with the development server on port 3000 to capture all 20 floor plans and 160 room views. Pass individual floor numbers to update a subset. `BASE_URL` overrides the server address. These WebP images under `public/images/floors/` are available to visitors without WebGL. The room index follows the tour order.
+Run `node scripts/gallery.mjs` with the development server on port 3000 to capture all 20 floor plans and 160 room views at 1280 × 880. Pass individual floor numbers to update a subset. `BASE_URL` overrides the server address. These WebP images under `public/images/floors/` are available to visitors without WebGL. The room index follows the tour order.
 
 ## Earlier Blender reference generator
 

@@ -18,7 +18,10 @@ export function prepare(textures: T.Texture[] | T.Texture | Surfaces) {
   for (const tex of Object.values(textures)) {
     if (!(tex instanceof T.Texture)) continue;
     tex.colorSpace = T.SRGBColorSpace;
-    tex.anisotropy = tex.image.src.includes("/materials/") ? 8 : 4;
+    tex.generateMipmaps = true;
+    tex.minFilter = T.LinearMipmapLinearFilter;
+    tex.magFilter = T.LinearFilter;
+    tex.anisotropy = tex.image.src.includes("/materials/") ? 16 : 8;
     if (tex.image.src.includes("/materials/"))
       tex.wrapS = tex.wrapT = T.MirroredRepeatWrapping;
     tex.needsUpdate = true;
