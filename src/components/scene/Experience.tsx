@@ -11,7 +11,8 @@ import { layout } from "@/data/property";
 import { useTour } from "@/stores/experience";
 import { CameraController } from "./CameraController";
 import { Lighting } from "./Lighting";
-import { Building, height } from "./Building";
+import { Building } from "./Building";
+import { height } from "./levels";
 import { Amenities } from "./Amenities";
 import { Dollhouse, useApartmentModels } from "./Dollhouse";
 import { Guard } from "./Optional";
@@ -42,7 +43,7 @@ function World() {
         models.get(floor + (mode === "room" ? ":room" : ":plan"))?.ready)
     )
       set({ ready: true });
-  }, 3);
+  });
   return (
     <>
       <CameraController />
@@ -78,6 +79,27 @@ function World() {
       </group>
     </>
   );
+}
+function ContextLostListener() {
+  const gl = useThree((s) => s.gl);
+  const set = useTour((s) => s.set);
+  useEffect(() => {
+    const el = gl.domElement;
+    const handleLost = (ev: Event) => {
+      ev.preventDefault();
+      if (el.isConnected)
+        set({
+          failed: true,
+          ready: false,
+          preparing: "",
+          playing: false,
+          hover: 0,
+        });
+    };
+    el.addEventListener("webglcontextlost", handleLost);
+    return () => el.removeEventListener("webglcontextlost", handleLost);
+  }, [gl, set]);
+  return null;
 }
 export default function Experience() {
   const low = useTour((s) => s.low),
@@ -122,13 +144,8 @@ export default function Experience() {
         dpr={low ? limits.reduced : limits.standard}
         camera={{ near: 0.025, far: 540 }}
         gl={{ antialias: true, toneMapping: T.ACESFilmicToneMapping }}
-        onCreated={({ gl }) => {
-          gl.domElement.addEventListener("webglcontextlost", (ev) => {
-            ev.preventDefault();
-            if (gl.domElement.isConnected) fail();
-          });
-        }}
       >
+        <ContextLostListener />
         <Suspense fallback={null}>
           <World />
         </Suspense>

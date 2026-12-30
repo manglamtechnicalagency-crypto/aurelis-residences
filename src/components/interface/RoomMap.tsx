@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   Armchair,
   Bath,
@@ -16,15 +16,34 @@ import {
 import { layout } from "@/data/property";
 import { useTour } from "@/stores/experience";
 
+const DESKTOP_MAP_QUERY =
+  "(min-width: 1100px) and (min-height: 760px) and (hover: hover)";
+
+function subscribeDesktopMap(callback: () => void) {
+  const mq = window.matchMedia(DESKTOP_MAP_QUERY);
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function getDesktopMapSnapshot() {
+  return window.matchMedia(DESKTOP_MAP_QUERY).matches;
+}
+
+function getServerSnapshot() {
+  return false;
+}
+
 export function RoomMap() {
   const { floor, room, visit } = useTour();
   const { rooms, w, terrace, guest } = layout(floor);
-  const [open, setOpen] = useState(
-    () =>
-      matchMedia(
-        "(min-width: 1100px) and (min-height: 760px) and (hover: hover)",
-      ).matches,
+  const desktopDefault = useSyncExternalStore(
+    subscribeDesktopMap,
+    getDesktopMapSnapshot,
+    getServerSnapshot,
   );
+  const [override, setOverride] = useState<boolean | null>(null);
+  const open = override ?? desktopDefault;
+  const setOpen = (next: boolean) => setOverride(next);
   const [preview, setPreview] = useState<number | null>(null);
   const icons = {
     living: Sofa,

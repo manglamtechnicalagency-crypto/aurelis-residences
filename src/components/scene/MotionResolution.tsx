@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Matrix4 } from "three";
 import { useTour } from "@/stores/experience";
 
@@ -7,14 +7,21 @@ import { useTour } from "@/stores/experience";
 // Keep the facade at its selected pixel ratio while it moves. Interior
 // navigation may reduce resolution temporarily on slower devices.
 export function MotionResolution({ composited }: { composited: boolean }) {
-  const current = useRef(new Matrix4());
-  const last = useRef(new Matrix4());
+  const current = useRef<Matrix4 | null>(null);
+  const last = useRef<Matrix4 | null>(null);
   const load = useRef({ slow: 0, stable: 0, scaled: false });
   const room = useRef({ slow: 0, limited: false });
+  useLayoutEffect(() => {
+    current.current = new Matrix4();
+    last.current = new Matrix4();
+  }, []);
   useFrame(({ camera, viewport, gl, invalidate, size }, dt) => {
+    const curMat = current.current;
+    const lastMat = last.current;
+    if (!curMat || !lastMat) return;
     const sample = load.current;
     camera.updateMatrixWorld();
-    current.current.multiplyMatrices(
+    curMat.multiplyMatrices(
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     );
@@ -24,12 +31,12 @@ export function MotionResolution({ composited }: { composited: boolean }) {
       // One adjustment per visit. Avoid reallocating the canvas on every
       // pinch and retain the full offscreen target for stationary detail.
       if (!budget.limited) {
-        const moving = !current.current.equals(last.current);
+        const moving = !curMat.equals(lastMat);
         if (moving && dt > 0.06 && dt < 0.5) budget.slow++;
         else budget.slow = Math.max(0, budget.slow - 1);
         budget.limited = budget.slow >= 6;
       }
-      last.current.copy(current.current);
+      lastMat.copy(curMat);
       const ceiling = Math.max(
         1.5,
         Math.sqrt(740_000 / (size.width * size.height)),
@@ -51,7 +58,7 @@ export function MotionResolution({ composited }: { composited: boolean }) {
       composited ||
       exterior ||
       viewport.dpr <= 1 ||
-      current.current.equals(last.current)
+      curMat.equals(lastMat)
     ) {
       if (++sample.stable >= 3 || composited) {
         if (sample.scaled) {
@@ -61,7 +68,7 @@ export function MotionResolution({ composited }: { composited: boolean }) {
         sample.slow = 0;
       }
     } else {
-      last.current.copy(current.current);
+      lastMat.copy(curMat);
       if (!sample.stable && dt > 0.024) sample.slow++;
       else sample.slow = Math.max(0, sample.slow - 1);
       sample.stable = 0;

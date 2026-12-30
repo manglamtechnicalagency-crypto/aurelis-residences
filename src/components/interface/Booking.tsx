@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { enquiry, today, Enquiry } from "@/lib/enquiry";
@@ -7,9 +7,42 @@ import { useTour } from "@/stores/experience";
 import { Button } from "../ui/button";
 import { ArrowUpRight } from "lucide-react";
 const staticTour = process.env.NEXT_PUBLIC_STATIC_TOUR === "true";
+async function fetchDemoMode(): Promise<boolean> {
+  if (staticTour) return true;
+  try {
+    const response = await fetch("/api/enquiries");
+    if (!response.ok) return true;
+    const payload = (await response.json()) as { demo?: boolean };
+    return Boolean(payload.demo);
+  } catch {
+    return true;
+  }
+}
+let demoSnapshot: boolean | null = staticTour ? true : null;
+let demoRequested = staticTour;
+const demoListeners = new Set<() => void>();
+function subscribeDemo(listener: () => void) {
+  demoListeners.add(listener);
+  if (!demoRequested) {
+    demoRequested = true;
+    void fetchDemoMode().then((isDemo) => {
+      demoSnapshot = isDemo;
+      demoListeners.forEach((cb) => cb());
+    });
+  }
+  return () => {
+    demoListeners.delete(listener);
+  };
+}
+const getDemoSnapshot = () => demoSnapshot;
+const getDemoServerSnapshot = () => (staticTour ? true : null);
 export function Booking() {
   const { floor, set } = useTour();
-  const [demo, setDemo] = useState<boolean | null>(staticTour ? true : null);
+  const demo = useSyncExternalStore(
+    subscribeDemo,
+    getDemoSnapshot,
+    getDemoServerSnapshot,
+  );
   const [status, update] = useState("");
   const [problem, error] = useState("");
   const {
@@ -23,13 +56,6 @@ export function Booking() {
     defaultValues: { floor: String(floor || 1), type: layout(floor).type },
   });
   const type = useWatch({ control, name: "type" });
-  useEffect(() => {
-    if (staticTour) return;
-    fetch("/api/enquiries")
-      .then((r) => r.json())
-      .then((v) => setDemo(v.demo))
-      .catch(() => setDemo(true));
-  }, []);
   async function submit(data: Enquiry) {
     error("");
     if (demo) {

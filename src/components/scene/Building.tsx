@@ -7,8 +7,7 @@ import { floors, assets, rooftopLevel } from "@/data/property";
 import { useTour } from "@/stores/experience";
 import { OptionalModel } from "./Optional";
 import { signature } from "@/data/floor-designs";
-
-export const height = (n: number) => 6 + (n - 1) * 3.4;
+import { height } from "./levels";
 const ivory = "#ecdcc5",
   bronze = "#996d48",
   dark = "#38291f";

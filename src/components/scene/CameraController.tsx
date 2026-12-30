@@ -5,7 +5,7 @@ import gsap from "gsap";
 import { useTour } from "@/stores/experience";
 import { layout } from "@/data/property";
 import { neighbours } from "./district";
-import { height } from "./Building";
+import { height } from "./levels";
 import { motionState as m } from "./motionState";
 
 const clamp = MathUtils.clamp;
@@ -31,15 +31,16 @@ const amenities = [
   pose(0, 1.25, -16, 3.6, 0.34, 0.15, 82),
   pose(0, 75, 4, 11, 0.58, 0.36, 58),
 ];
+const INITIAL_POSE = pose(0, 38, 0, 162, 0.98, 0.2);
 const shortest = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 export function CameraController() {
   const { gl, size, invalidate, camera } = useThree();
   const { mode, floor, room, amenity, top, facade, revision, visit, zoom } =
     useTour();
 
-  const current = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
-  const goal = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
-  const destination = useRef(pose(0, 38, 0, 162, 0.98, 0.2));
+  const current = useRef({ ...INITIAL_POSE });
+  const goal = useRef({ ...INITIAL_POSE });
+  const destination = useRef({ ...INITIAL_POSE });
   const moving = useRef(false);
   const prior = useRef({ mode, floor, room, amenity, revision: -1 });
   const tourTime = useRef(0);

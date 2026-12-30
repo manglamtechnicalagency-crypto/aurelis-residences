@@ -129,9 +129,11 @@ function setup() {
 export function InteriorPass() {
   const resource = useRef<ReturnType<typeof setup> | null>(null);
   const motion = useRef({ quiet: 0, scale: 1, slow: 0 });
-  const lastView = useRef(new T.Matrix4());
-  const currentView = useRef(new T.Matrix4());
+  const lastView = useRef<T.Matrix4 | null>(null);
+  const currentView = useRef<T.Matrix4 | null>(null);
   useLayoutEffect(() => {
+    lastView.current = new T.Matrix4();
+    currentView.current = new T.Matrix4();
     const pass = setup();
     resource.current = pass;
     colorTarget = pass.target;
@@ -143,7 +145,9 @@ export function InteriorPass() {
   }, []);
   useFrame(({ gl, scene, camera, size, invalidate }, dt) => {
     const pass = resource.current;
-    if (!pass) return;
+    const lastMat = lastView.current;
+    const currentMat = currentView.current;
+    if (!pass || !lastMat || !currentMat) return;
     const state = motion.current;
     const tour = useTour.getState();
     const apartment = tour.mode === "plan" || tour.mode === "room";
@@ -153,7 +157,7 @@ export function InteriorPass() {
       tour.mode === "extract";
     // Wheel and pinch can move the camera in a single frame with reduced
     // motion enabled. Count these frames too, including FOV-only changes.
-    currentView.current.multiplyMatrices(
+    currentMat.multiplyMatrices(
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     );
@@ -161,8 +165,8 @@ export function InteriorPass() {
       motionState.moving ||
       !!tour.preparing ||
       tour.mode === "extract" ||
-      !lastView.current.equals(currentView.current);
-    lastView.current.copy(currentView.current);
+      !lastMat.equals(currentMat);
+    lastMat.copy(currentMat);
     if (moving) {
       if (!state.quiet && dt > 0.034 && dt < 0.7)
         state.slow = Math.min(10, state.slow + 1);

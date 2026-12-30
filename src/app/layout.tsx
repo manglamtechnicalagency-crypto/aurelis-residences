@@ -7,10 +7,20 @@ export const viewport = { viewportFit: "cover", themeColor: "#191e21" };
 const description =
   "Step inside Aurelis Residences in Dubai Harbour. Explore the tower, furnished residences, signature penthouse and rooftop amenities in an immersive 3D experience.";
 const title = p.brand + " | " + p.location;
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL || "https://aurelis-residences.pages.dev";
+const defaultSiteUrl = "https://aurelis-residences.pages.dev";
+function resolveSiteUrl(): URL {
+  const value = process.env.NEXT_PUBLIC_SITE_URL;
+  if (value) {
+    try {
+      return new URL(value);
+    } catch {
+      // Fall back to default URL when env var is malformed
+    }
+  }
+  return new URL(defaultSiteUrl);
+}
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: resolveSiteUrl(),
   title: { default: title, template: "%s | " + p.brand },
   description,
   applicationName: p.brand,

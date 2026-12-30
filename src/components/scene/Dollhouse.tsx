@@ -8,7 +8,7 @@ import { model, dispose } from "./model";
 import { assets, layout } from "@/data/property";
 import { useTour, registerVisitPreparation } from "@/stores/experience";
 import { OptionalModel, PanoramaViewer } from "./Optional";
-import { height } from "./Building";
+import { height } from "./levels";
 import { motionState } from "./motionState";
 import { architecture } from "./Architecture";
 import { palettes } from "@/data/residences";
@@ -816,7 +816,17 @@ export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
   type PrimeJob = { item: Entry; finish: () => void };
   const prime = useRef<PrimeJob | null>(null);
   const restore = useRef<(() => void) | null>(null);
+  const pickedRef = useRef<Set<T.InstancedMesh> | null>(null);
+  const advanceRef = useRef<(() => void) | null>(null);
   useFrame(({ scene, invalidate }, dt) => {
+    const done = restore.current;
+    restore.current = null;
+    done?.();
+    const advance = advanceRef.current;
+    if (advance) {
+      advanceRef.current = null;
+      advance();
+    }
     const job = prime.current;
     if (!job) return;
     const obj = job.item.value();
@@ -840,7 +850,13 @@ export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
       mesh.instanceMatrix.array.byteLength +
       (mesh.geometry.attributes.position?.array.byteLength ?? 0);
     todo.sort((a, b) => weight(b) - weight(a));
-    const picked = new Set(todo.slice(0, dt < 0.025 ? 3 : dt < 0.04 ? 2 : 1));
+    if (pickedRef.current) {
+      pickedRef.current.clear();
+    } else return;
+    const picked = pickedRef.current;
+    const take = dt < 0.025 ? 3 : dt < 0.04 ? 2 : 1;
+    for (let idx = 0; idx < take && idx < todo.length; idx++)
+      picked.add(todo[idx]);
     const previous = obj.children.map((child) => {
       const selected = child instanceof T.InstancedMesh && picked.has(child);
       const old = {
@@ -877,22 +893,17 @@ export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
       }
     };
     invalidate();
-  }, 0.75);
-  useFrame(() => {
-    const done = restore.current;
-    restore.current = null;
-    done?.();
-  }, 3);
+  });
   useLayoutEffect(() => {
+    pickedRef.current = new Set();
     let serial = 0,
-      frame = 0,
       idle = 0,
       pending = false,
       firstPrimeDone = false;
     const warmed = new Map<string, Promise<unknown>>();
     function cancel() {
       serial++;
-      cancelAnimationFrame(frame);
+      advanceRef.current = null;
       window.clearTimeout(idle);
       pending = false;
       prime.current = null;
@@ -1020,10 +1031,11 @@ export function useApartmentModels(surfaces: Surfaces, forms: Collection) {
             return;
           }
         }
-        if (motionState.moving) invalidate();
-        frame = requestAnimationFrame(advance);
+        advanceRef.current = advance;
+        invalidate();
       };
-      frame = requestAnimationFrame(advance);
+      advanceRef.current = advance;
+      get().invalidate();
     }
     function prefetch() {
       window.clearTimeout(idle);
@@ -1113,7 +1125,7 @@ export function Dollhouse({ models }: { models: Map<string, Entry> }) {
       </PanoramaViewer>
       {mode === "plan" &&
         plan.rooms.map((r, i) => (
-          <group key={i} position={[r.x, 1.33, r.z]}>
+          <group key={r.key} position={[r.x, 1.33, r.z]}>
             <Html center zIndexRange={[8, 3]}>
               <button
                 className="spot"

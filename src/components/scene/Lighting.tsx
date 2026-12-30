@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useTour } from "@/stores/experience";
 import { layout } from "@/data/property";
 import { motionState as m } from "./motionState";
-import { height } from "./Building";
+import { height } from "./levels";
 import { reflectionProbe } from "./environment";
 import { LightingMap } from "./Optional";
 const colors = [

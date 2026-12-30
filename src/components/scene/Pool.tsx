@@ -1,4 +1,4 @@
-import { useMemo, useEffect } from "react";
+import { useMemo, useEffect, useRef } from "react";
 import * as T from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -92,31 +92,36 @@ function createPoolReflector(invalidate: () => void) {
 
 export function Pool() {
   const invalidate = useThree((s) => s.invalidate);
-  const reduced = useMemo(
-    () => matchMedia("(prefers-reduced-motion: reduce)"),
-    [],
-  );
+  const reduced = useRef<MediaQueryList | null>(null);
   const water = useMemo(() => createPoolReflector(invalidate), [invalidate]);
   useEffect(() => {
-    const reduce = reduced;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    function update() {
-      clearInterval(timer);
-      if (!reduce.matches && !document.hidden)
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reduced.current = reduce;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const stop = () => {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    const update = () => {
+      stop();
+      if (!reduce.matches && !document.hidden) {
         timer = setInterval(() => invalidate(), 1000 / 30);
-    }
+      }
+    };
     update();
     reduce.addEventListener("change", update);
     document.addEventListener("visibilitychange", update);
     return () => {
-      clearInterval(timer);
+      stop();
       reduce.removeEventListener("change", update);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [invalidate, reduced]);
+  }, [invalidate]);
   useFrame(({ scene }, dt) => {
     const u = (water.material as T.ShaderMaterial).uniforms;
-    if (!reduced.matches)
+    if (!reduced.current?.matches)
       Object.assign(u.phase, {
         value: u.phase.value + Math.min(dt, 0.055) * 0.93,
       });
